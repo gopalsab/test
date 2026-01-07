@@ -61,9 +61,13 @@ try:
         validate_dataframe,
         log_dataframe_stats
     )
+    from validation_rules import (
+        perform_validation_pipeline,
+        get_rejection_statistics
+    )
 except ImportError as e:
     print(f"ERROR: Failed to import local modules: {e}")
-    print("Ensure schemas.py, config.py, and file_parsers.py are in the same directory")
+    print("Ensure schemas.py, config.py, file_parsers.py, and validation_rules.py are in the same directory")
     sys.exit(1)
 
 
@@ -488,7 +492,16 @@ def main():
         logger.info(f"  Pricing Rules: {pricing_rules_df.count():,}")
         logger.info("=" * 80)
         
-        # Validation, calculation, and classification logic to be implemented in Steps 4-6
+        # Validation logic - Step 4 implemented
+        logger.info("=" * 80)
+        logger.info("Phase 4: VALIDATE ORDERS")
+        logger.info("=" * 80)
+        validated_df = perform_validation_pipeline(orders_df, customer_df, products_df)
+        
+        # Get rejection statistics
+        rejection_stats = get_rejection_statistics(validated_df)
+        
+        # Calculation and classification logic to be implemented in Steps 5-6
         
         # 4000-GENERATE-SUMMARY-REPORT (COBOL paragraph - to be implemented in Step 7)
         logger.info("=" * 80)
