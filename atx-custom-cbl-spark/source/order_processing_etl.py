@@ -65,6 +65,11 @@ try:
         perform_validation_pipeline,
         get_rejection_statistics
     )
+    from calculations import (
+        perform_calculation_pipeline,
+        check_credit_limit,
+        classify_orders
+    )
 except ImportError as e:
     print(f"ERROR: Failed to import local modules: {e}")
     print("Ensure schemas.py, config.py, file_parsers.py, and validation_rules.py are in the same directory")
@@ -501,7 +506,30 @@ def main():
         # Get rejection statistics
         rejection_stats = get_rejection_statistics(validated_df)
         
-        # Calculation and classification logic to be implemented in Steps 5-6
+        # Separate rejected orders from validation
+        processing_date = F.lit(F.date_format(F.current_date(), "yyyyMMdd").cast("int"))
+        rejected_from_validation = validated_df.filter(F.col("is_valid") == False).select(
+            F.col("order_id"),
+            F.col("customer_id"),
+            F.col("rejection_code"),
+            F.col("rejection_reason"),
+            processing_date.alias("processing_date")
+        )
+        
+        # Calculation logic - Steps 5-6 implemented
+        logger.info("=" * 80)
+        logger.info("Phase 5: CALCULATE ORDERS AND CHECK CREDIT LIMITS")
+        logger.info("=" * 80)
+        calculated_df = perform_calculation_pipeline(validated_df, pricing_rules_df)
+        calculated_df = check_credit_limit(calculated_df)
+        
+        # Classify orders - Step 6 implemented
+        logger.info("=" * 80)
+        logger.info("Phase 6: CLASSIFY ORDERS")
+        logger.info("=" * 80)
+        validated_orders, rejected_orders = classify_orders(calculated_df, rejected_from_validation)
+        
+        # Aggregation and output logic to be implemented in Steps 7-8
         
         # 4000-GENERATE-SUMMARY-REPORT (COBOL paragraph - to be implemented in Step 7)
         logger.info("=" * 80)
