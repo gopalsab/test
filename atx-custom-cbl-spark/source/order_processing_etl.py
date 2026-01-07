@@ -70,6 +70,15 @@ try:
         check_credit_limit,
         classify_orders
     )
+    from aggregations import (
+        generate_summary_statistics
+    )
+    from output_writers import (
+        write_validated_orders,
+        write_rejected_orders,
+        write_summary_report,
+        write_audit_log
+    )
 except ImportError as e:
     print(f"ERROR: Failed to import local modules: {e}")
     print("Ensure schemas.py, config.py, file_parsers.py, and validation_rules.py are in the same directory")
@@ -529,7 +538,20 @@ def main():
         logger.info("=" * 80)
         validated_orders, rejected_orders = classify_orders(calculated_df, rejected_from_validation)
         
-        # Aggregation and output logic to be implemented in Steps 7-8
+        # Aggregation - Step 7 implemented
+        logger.info("=" * 80)
+        logger.info("Phase 7: GENERATE SUMMARY STATISTICS")
+        logger.info("=" * 80)
+        summary_stats = generate_summary_statistics(orders_df, validated_orders, rejected_orders)
+        
+        # Output - Step 8 implemented
+        logger.info("=" * 80)
+        logger.info("Phase 8: WRITE OUTPUT FILES")
+        logger.info("=" * 80)
+        output_format = args.output_format if hasattr(args, 'output_format') else 'parquet'
+        write_validated_orders(validated_orders, output_paths['validated_orders'], output_format)
+        write_rejected_orders(rejected_orders, output_paths['rejected_orders'], output_format)
+        write_summary_report(spark, summary_stats, output_paths['summary_report'])
         
         # 4000-GENERATE-SUMMARY-REPORT (COBOL paragraph - to be implemented in Step 7)
         logger.info("=" * 80)
@@ -539,8 +561,12 @@ def main():
         
         # 9000-TERMINATION (COBOL paragraph equivalent)
         logger.info("=" * 80)
-        logger.info("Phase 5: TERMINATION")
+        logger.info("Phase 9: TERMINATION")
         logger.info("=" * 80)
+        
+        # Write audit log
+        write_audit_log(spark, start_time, datetime.now(), summary_stats, 
+                       output_paths['audit_log'], "SUCCESS")
         
         end_time = datetime.now()
         duration = (end_time - start_time).total_seconds()
