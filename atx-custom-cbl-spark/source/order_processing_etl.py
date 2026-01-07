@@ -53,9 +53,17 @@ try:
         PRODUCT_STATUS_ACTIVE,
         REJECTION_CODES
     )
+    from file_parsers import (
+        parse_customer_master_file,
+        parse_order_transaction_file,
+        parse_product_catalog_file,
+        parse_pricing_rules_file,
+        validate_dataframe,
+        log_dataframe_stats
+    )
 except ImportError as e:
     print(f"ERROR: Failed to import local modules: {e}")
-    print("Ensure schemas.py and config.py are in the same directory")
+    print("Ensure schemas.py, config.py, and file_parsers.py are in the same directory")
     sys.exit(1)
 
 
@@ -251,8 +259,31 @@ def read_customer_master(spark: SparkSession, file_path: str) -> DataFrame:
     """
     logger = logging.getLogger('order_processing_etl')
     logger.info(f"Reading customer master file: {file_path}")
-    # Implementation in Step 3
-    pass
+    
+    try:
+        # Parse fixed-width format file
+        df = parse_customer_master_file(spark, file_path, customer_master_schema)
+        
+        # Validate DataFrame
+        validate_dataframe(df, customer_master_schema, "CUSTOMER-MASTER-FILE")
+        
+        # Log record count
+        record_count = log_dataframe_stats(df, "CUSTOMER-MASTER-FILE", logger)
+        
+        # Cache for frequent lookups (indexed access pattern)
+        if PROCESSING_CONFIG.get('cache_customer_data', True):
+            df = df.persist(StorageLevel.MEMORY_AND_DISK)
+            logger.info("  Customer data cached for indexed lookups")
+        
+        # Log sample records for verification
+        logger.info("  Sample customer records:")
+        df.show(3, truncate=False)
+        
+        return df
+        
+    except Exception as e:
+        logger.error(f"ERROR reading customer master file: {str(e)}")
+        raise
 
 
 def read_order_transactions(spark: SparkSession, file_path: str) -> DataFrame:
@@ -269,8 +300,26 @@ def read_order_transactions(spark: SparkSession, file_path: str) -> DataFrame:
     """
     logger = logging.getLogger('order_processing_etl')
     logger.info(f"Reading order transactions file: {file_path}")
-    # Implementation in Step 3
-    pass
+    
+    try:
+        # Parse fixed-width format file
+        df = parse_order_transaction_file(spark, file_path, order_transaction_schema)
+        
+        # Validate DataFrame
+        validate_dataframe(df, order_transaction_schema, "ORDER-TRANS-FILE")
+        
+        # Log record count (equivalent to WS-ORDERS-READ counter)
+        record_count = log_dataframe_stats(df, "ORDER-TRANS-FILE", logger)
+        
+        # Log sample records for verification
+        logger.info("  Sample order transaction records:")
+        df.show(3, truncate=False)
+        
+        return df
+        
+    except Exception as e:
+        logger.error(f"ERROR reading order transactions file: {str(e)}")
+        raise
 
 
 def read_product_catalog(spark: SparkSession, file_path: str) -> DataFrame:
@@ -287,8 +336,31 @@ def read_product_catalog(spark: SparkSession, file_path: str) -> DataFrame:
     """
     logger = logging.getLogger('order_processing_etl')
     logger.info(f"Reading product catalog file: {file_path}")
-    # Implementation in Step 3
-    pass
+    
+    try:
+        # Parse fixed-width format file
+        df = parse_product_catalog_file(spark, file_path, product_catalog_schema)
+        
+        # Validate DataFrame
+        validate_dataframe(df, product_catalog_schema, "PRODUCT-CATALOG-FILE")
+        
+        # Log record count
+        record_count = log_dataframe_stats(df, "PRODUCT-CATALOG-FILE", logger)
+        
+        # Cache for frequent lookups (indexed access pattern)
+        if PROCESSING_CONFIG.get('cache_product_data', True):
+            df = df.persist(StorageLevel.MEMORY_AND_DISK)
+            logger.info("  Product data cached for indexed lookups")
+        
+        # Log sample records for verification
+        logger.info("  Sample product catalog records:")
+        df.show(3, truncate=False)
+        
+        return df
+        
+    except Exception as e:
+        logger.error(f"ERROR reading product catalog file: {str(e)}")
+        raise
 
 
 def read_pricing_rules(spark: SparkSession, file_path: str) -> DataFrame:
@@ -306,8 +378,31 @@ def read_pricing_rules(spark: SparkSession, file_path: str) -> DataFrame:
     """
     logger = logging.getLogger('order_processing_etl')
     logger.info(f"Reading pricing rules file: {file_path}")
-    # Implementation in Step 3
-    pass
+    
+    try:
+        # Parse fixed-width format file
+        df = parse_pricing_rules_file(spark, file_path, pricing_rules_schema)
+        
+        # Validate DataFrame
+        validate_dataframe(df, pricing_rules_schema, "PRICING-RULES-FILE")
+        
+        # Log record count (equivalent to WS-PRICING-RULE-COUNT)
+        record_count = log_dataframe_stats(df, "PRICING-RULES-FILE", logger)
+        
+        # Cache pricing rules for efficient access
+        if PROCESSING_CONFIG.get('cache_pricing_rules', True):
+            df = df.persist(StorageLevel.MEMORY_AND_DISK)
+            logger.info("  Pricing rules cached for efficient lookup")
+        
+        # Log sample records for verification
+        logger.info("  Sample pricing rules records:")
+        df.show(3, truncate=False)
+        
+        return df
+        
+    except Exception as e:
+        logger.error(f"ERROR reading pricing rules file: {str(e)}")
+        raise
 
 
 # ============================================================================
@@ -371,21 +466,29 @@ def main():
         logger.info(f"  Input paths: {input_paths}")
         logger.info(f"  Output paths: {output_paths}")
         
-        # 2000-LOAD-PRICING-RULES (COBOL paragraph - to be implemented in Step 3)
+        # 2000-LOAD-PRICING-RULES (COBOL paragraph - implemented in Step 3)
         logger.info("=" * 80)
         logger.info("Phase 2: LOAD PRICING RULES")
         logger.info("=" * 80)
-        # pricing_rules_df = read_pricing_rules(spark, input_paths['pricing_rules'])
+        pricing_rules_df = read_pricing_rules(spark, input_paths['pricing_rules'])
         
-        # 3000-PROCESS-ORDERS (COBOL paragraph - to be implemented in Steps 3-6)
+        # 3000-PROCESS-ORDERS (COBOL paragraph - data loading implemented in Step 3)
         logger.info("=" * 80)
-        logger.info("Phase 3: PROCESS ORDERS")
+        logger.info("Phase 3: LOAD INPUT DATA")
         logger.info("=" * 80)
-        # customer_df = read_customer_master(spark, input_paths['customer_master'])
-        # orders_df = read_order_transactions(spark, input_paths['order_transactions'])
-        # products_df = read_product_catalog(spark, input_paths['product_catalog'])
+        customer_df = read_customer_master(spark, input_paths['customer_master'])
+        orders_df = read_order_transactions(spark, input_paths['order_transactions'])
+        products_df = read_product_catalog(spark, input_paths['product_catalog'])
         
-        # Validation, calculation, and classification logic to be implemented
+        logger.info("=" * 80)
+        logger.info("All input files loaded successfully")
+        logger.info(f"  Customers: {customer_df.count():,}")
+        logger.info(f"  Orders: {orders_df.count():,}")
+        logger.info(f"  Products: {products_df.count():,}")
+        logger.info(f"  Pricing Rules: {pricing_rules_df.count():,}")
+        logger.info("=" * 80)
+        
+        # Validation, calculation, and classification logic to be implemented in Steps 4-6
         
         # 4000-GENERATE-SUMMARY-REPORT (COBOL paragraph - to be implemented in Step 7)
         logger.info("=" * 80)
