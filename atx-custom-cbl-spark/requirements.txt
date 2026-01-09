@@ -1,0 +1,12 @@
+# Requirements for Order Processing ETL
+# 
+# For local testing: Install PySpark
+# For EMR deployment: PySpark is pre-installed on EMR clusters
+#
+# Install with: pip install -r requirements.txt
+
+# PySpark for local testing
+pyspark>=3.3.0
+
+# Optional: PyYAML for config.yaml parsing (if using configuration file)
+# pyyaml>=6.0

@@ -1,0 +1,137 @@
+# Configuration for Order Processing ETL
+# This file externalizes environment-specific configurations
+
+# ============================================================================
+# AWS Configuration
+# ============================================================================
+aws:
+  # S3 bucket for storing scripts and data
+  s3_bucket: "your-bucket-name"
+  
+  # S3 prefixes (paths within bucket)
+  s3_script_prefix: "emr-jobs/order-processing-etl"
+  s3_data_prefix: "input-data/order-processing"
+  s3_output_prefix: "output/order-processing"
+  
+  # AWS Region
+  region: "us-east-1"
+
+# ============================================================================
+# EMR Cluster Configuration
+# ============================================================================
+emr:
+  # Cluster ID (if using existing cluster)
+  cluster_id: ""  # Leave empty to prompt or specify: j-XXXXXXXXXXXXX
+  
+  # Cluster creation settings (if creating new cluster)
+  cluster_name: "order-processing-etl-cluster"
+  release_label: "emr-6.10.0"  # EMR version with Spark 3.3+
+  
+  # Instance configuration
+  master_instance_type: "m5.xlarge"
+  core_instance_type: "m5.xlarge"
+  core_instance_count: 2
+  
+  # Logging
+  log_uri: "s3://your-bucket-name/logs/emr/"
+  
+  # Auto-scaling (optional)
+  auto_scaling:
+    enabled: false
+    min_instances: 2
+    max_instances: 10
+
+# ============================================================================
+# Spark Configuration
+# ============================================================================
+spark:
+  # Application settings
+  app_name: "Order_Processing_ETL"
+  
+  # Executor configuration
+  executor_memory: "4g"
+  executor_cores: 2
+  num_executors: 4
+  
+  # Driver configuration
+  driver_memory: "2g"
+  driver_cores: 1
+  
+  # Spark SQL settings
+  sql_configs:
+    spark.sql.adaptive.enabled: "true"
+    spark.sql.adaptive.coalescePartitions.enabled: "true"
+    spark.sql.shuffle.partitions: "200"
+    spark.sql.adaptive.skewJoin.enabled: "true"
+    
+  # Performance tuning
+  performance_configs:
+    spark.dynamicAllocation.enabled: "true"
+    spark.dynamicAllocation.minExecutors: "2"
+    spark.dynamicAllocation.maxExecutors: "10"
+    spark.executor.memoryOverhead: "512m"
+
+# ============================================================================
+# ETL Pipeline Configuration
+# ============================================================================
+pipeline:
+  # Input/Output paths (can be overridden by command-line args)
+  input_path: "./source"
+  output_path: "./output"
+  
+  # Processing options
+  run_local: false  # Set to true for local testing
+  
+  # Output format
+  output_format: "csv"  # Options: csv, parquet
+  output_mode: "overwrite"  # Options: overwrite, append
+  output_coalesce: 1  # Number of output files (1 for single file)
+  
+  # Data quality
+  enable_validation: true
+  max_invalid_percentage: 10.0  # Alert if >10% records rejected
+
+# ============================================================================
+# Logging Configuration
+# ============================================================================
+logging:
+  level: "INFO"  # Options: DEBUG, INFO, WARN, ERROR
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  
+  # Log destinations
+  console: true
+  file: false
+  file_path: "./logs/etl.log"
+
+# ============================================================================
+# Monitoring and Alerts (optional)
+# ============================================================================
+monitoring:
+  enabled: false
+  
+  # CloudWatch metrics
+  cloudwatch:
+    namespace: "OrderProcessingETL"
+    
+  # SNS notifications
+  sns:
+    topic_arn: ""  # SNS topic for alerts
+    
+  # Alerts
+  alerts:
+    on_failure: true
+    on_high_rejection_rate: true
+    rejection_threshold: 10.0  # Alert if >10% rejected
+
+# ============================================================================
+# Data Schema Validation (optional)
+# ============================================================================
+schema_validation:
+  enabled: true
+  
+  # Expected record counts (for validation)
+  expected_counts:
+    customers_min: 1
+    orders_min: 1
+    products_min: 1
+    pricing_rules_min: 0
