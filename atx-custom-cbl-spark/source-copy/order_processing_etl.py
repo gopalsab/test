@@ -93,6 +93,12 @@ def initialization(output_path):
     Initialize ETL process (COBOL: 1000-INITIALIZATION).
     
     COBOL DISPLAY replaced with print statements.
+    
+    Note: output_path should be a local path for operational logs (audit_log.txt).
+    Data output paths (validated_orders, rejected_orders) can be S3 URIs.
+    
+    Args:
+        output_path: Local directory path for operational logs
     """
     print("=" * 80)
     print("STARTING ORDER PROCESSING ETL")
@@ -126,8 +132,14 @@ def load_pricing_rules(spark, input_path):
     """
     Load pricing rules (COBOL: 2000-LOAD-PRICING-RULES).
     
-    Note: In PySpark, pricing rules are loaded with other files.
+    Note: In PySpark, pricing rules are loaded with other files via read_all_input_files().
     This function provides logging for COBOL flow consistency.
+    
+    Supports both local filesystem paths and S3 URIs (s3a://bucket-name/path/to/data).
+    
+    Args:
+        spark: SparkSession instance
+        input_path: Path to input files (local or S3 URI)
     """
     print("LOADING PRICING RULES")
     print("PRICING RULES READY FOR PROCESSING")
@@ -207,6 +219,15 @@ def main_process(input_path=".", output_path="output", output_format="csv",
     """
     Main ETL process (COBOL: 0000-MAIN-PROCESS).
     
+    Supports both local filesystem paths and S3 URIs for input/output:
+    - Local: main_process(input_path="/local/data", output_path="output")
+    - S3: main_process(input_path="s3a://my-bucket/input", output_path="s3a://my-bucket/output")
+    
+    Note: For S3 usage, ensure:
+    - AWS credentials are configured (IAM role, credentials file, or environment variables)
+    - S3 buckets have appropriate permissions (s3:GetObject, s3:PutObject, s3:ListBucket)
+    - hadoop-aws and aws-java-sdk-bundle are available in the execution environment
+    
     Executes COBOL paragraph flow:
         PERFORM 1000-INITIALIZATION
         PERFORM 2000-LOAD-PRICING-RULES
@@ -216,8 +237,8 @@ def main_process(input_path=".", output_path="output", output_format="csv",
         STOP RUN
         
     Args:
-        input_path: Path to input files
-        output_path: Path for output files
+        input_path: Path to input files (local or S3 URI: s3a://bucket-name/path/to/data)
+        output_path: Path for output files (local or S3 URI: s3a://bucket-name/output)
         output_format: Output format - 'csv' or 'parquet' (Criterion 10)
         emr_optimized: Enable EMR-specific configurations (Criterion 9)
         enable_performance_tracking: Enable performance metrics collection (Criterion 12)
@@ -397,8 +418,21 @@ if __name__ == "__main__":
     Main entry point for the ETL script.
     Can be run locally or submitted to a cluster.
     
+    Supports both local filesystem paths and S3 URIs for input/output.
+    
     Usage:
-        python3 order_processing_etl.py
+        Local mode:
+            python3 order_processing_etl.py
+        
+        S3 mode (modify paths in code):
+            Update main_process() call with S3 URIs:
+            main_process(
+                input_path="s3a://my-bucket/input-data",
+                output_path="s3a://my-bucket/output"
+            )
+        
+        Production mode with arguments:
+            Use run_production_mode.py for command-line argument support
     """
     print("\n" + "=" * 80)
     print(" " * 20 + "COBOL ORDER PROCESSING ETL")
