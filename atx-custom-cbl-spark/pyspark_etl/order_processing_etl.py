@@ -342,38 +342,44 @@ def validate_and_enrich_orders(orders_df, customers_df, products_df):
         logger.info("Validating and enriching orders")
         
         # Left join with customers (replicates COBOL READ CUSTOMER-MASTER-FILE INVALID KEY)
+        # Rename customer status column to avoid ambiguity with product status
+        customers_df_renamed = customers_df.withColumnRenamed("status", "customer_status")
+        
         enriched_df = orders_df.alias("o").join(
-            customers_df.alias("c"),
+            customers_df_renamed.alias("c"),
             col("o.customer_id") == col("c.customer_id"),
             "left"
-        )
+        ).drop(col("c.customer_id"))  # Drop duplicate customer_id column from customer table
         
         # Left join with products (replicates COBOL READ PRODUCT-CATALOG-FILE INVALID KEY)
+        # Rename product status column to avoid ambiguity
+        products_df_renamed = products_df.withColumnRenamed("status", "product_status")
+        
         enriched_df = enriched_df.join(
-            products_df.alias("p"),
+            products_df_renamed.alias("p"),
             col("o.product_id") == col("p.product_id"),
             "left"
-        )
+        ).drop(col("p.product_id"))  # Drop duplicate product_id column from product table
         
         # Add validation flags (replicates COBOL validation logic)
         enriched_df = enriched_df.withColumn(
             "customer_found",
-            col("c.customer_id").isNotNull()
+            col("customer_name").isNotNull()
         ).withColumn(
             "customer_active",
-            col("c.status") == lit("A")
+            col("customer_status") == lit("A")
         ).withColumn(
             "product_found",
-            col("p.product_id").isNotNull()
+            col("product_name").isNotNull()
         ).withColumn(
             "product_active",
-            col("p.status") == lit("A")
+            col("product_status") == lit("A")
         ).withColumn(
             "stock_sufficient",
-            col("o.quantity") <= col("p.stock_quantity")
+            col("quantity") <= col("stock_quantity")
         ).withColumn(
             "quantity_valid",
-            col("o.quantity") > lit(0)
+            col("quantity") > lit(0)
         )
         
         logger.info(f"Enriched {enriched_df.count()} orders with customer and product data")
@@ -409,15 +415,15 @@ def apply_pricing_rules_and_calculate(enriched_df, pricing_rules_df):
         # Replicates COBOL PERFORM VARYING PR-IDX logic
         df_with_rules = enriched_df.alias("e").join(
             pricing_rules_df.alias("pr"),
-            (col("e.c.customer_type") == col("pr.customer_type")) &
-            (col("e.o.quantity") >= col("pr.min_quantity")) &
-            (col("e.o.quantity") <= col("pr.max_quantity")),
+            (col("e.customer_type") == col("pr.customer_type")) &
+            (col("e.quantity") >= col("pr.min_quantity")) &
+            (col("e.quantity") <= col("pr.max_quantity")),
             "left"
         )
         
         # Select maximum discount for each order using window function
         # Replicates COBOL: IF WS-PR-DISCOUNT(PR-IDX) > WS-APPLIED-DISCOUNT
-        window_spec = Window.partitionBy("e.o.order_id").orderBy(col("pr.discount_pct").desc())
+        window_spec = Window.partitionBy("e.order_id").orderBy(col("pr.discount_pct").desc())
         
         df_with_max_discount = df_with_rules.withColumn(
             "row_num",
@@ -431,9 +437,9 @@ def apply_pricing_rules_and_calculate(enriched_df, pricing_rules_df):
         df_with_discount = df_with_max_discount.withColumn(
             "applied_discount_pct",
             coalesce(
-                when(col("pr.discount_pct") > col("o.discount_pct"), col("pr.discount_pct"))
-                .otherwise(col("o.discount_pct")),
-                col("o.discount_pct"),
+                when(col("pr.discount_pct") > col("e.discount_pct"), col("pr.discount_pct"))
+                .otherwise(col("e.discount_pct")),
+                col("e.discount_pct"),
                 lit(0)
             ).cast(DecimalType(4, 2))
         )
@@ -441,7 +447,7 @@ def apply_pricing_rules_and_calculate(enriched_df, pricing_rules_df):
         # Calculate subtotal - Replicates: COMPUTE WS-SUBTOTAL = OT-QUANTITY * PC-BASE-PRICE
         df_calculated = df_with_discount.withColumn(
             "subtotal",
-            (col("o.quantity") * col("p.base_price")).cast(DecimalType(11, 2))
+            (col("quantity") * col("base_price")).cast(DecimalType(11, 2))
         )
         
         # Calculate discount amount - Replicates: COMPUTE WS-DISCOUNT-AMOUNT = WS-SUBTOTAL * WS-APPLIED-DISCOUNT / 100
@@ -454,8 +460,8 @@ def apply_pricing_rules_and_calculate(enriched_df, pricing_rules_df):
         df_calculated = df_calculated.withColumn(
             "tax_amount",
             when(
-                col("p.taxable_flag") == lit("Y"),
-                ((col("subtotal") - col("discount_amount")) * col("o.tax_rate") / 100)
+                col("taxable_flag") == lit("Y"),
+                ((col("subtotal") - col("discount_amount")) * col("tax_rate") / 100)
             ).otherwise(lit(0)).cast(DecimalType(9, 2))
         )
         
@@ -468,7 +474,7 @@ def apply_pricing_rules_and_calculate(enriched_df, pricing_rules_df):
         # Calculate cost amount - Replicates: COMPUTE WS-COST-AMOUNT = OT-QUANTITY * PC-COST-PRICE
         df_calculated = df_calculated.withColumn(
             "cost_amount",
-            (col("o.quantity") * col("p.cost_price")).cast(DecimalType(11, 2))
+            (col("quantity") * col("cost_price")).cast(DecimalType(11, 2))
         )
         
         # Calculate profit margin - Replicates: COMPUTE WS-PROFIT-MARGIN = WS-TOTAL-AMOUNT - WS-COST-AMOUNT
@@ -504,7 +510,7 @@ def check_credit_limit(df_calculated):
         # Calculate available credit - Replicates: COMPUTE WS-AVAILABLE-CREDIT
         df_with_credit = df_calculated.withColumn(
             "available_credit",
-            (col("c.credit_limit") - col("c.current_balance")).cast(DecimalType(11, 2))
+            (col("credit_limit") - col("current_balance")).cast(DecimalType(11, 2))
         )
         
         # Check if order is within credit limit - Replicates: IF WS-TOTAL-AMOUNT > WS-AVAILABLE-CREDIT
@@ -624,13 +630,13 @@ def write_outputs(processed_df, output_path):
         
         # Write validated orders - Replicates COBOL VALIDATED-ORDER-RECORD
         validated_output = validated_df.select(
-            col("o.order_id").alias("order_id"),
-            col("o.customer_id").alias("customer_id"),
-            col("c.customer_name").alias("customer_name"),
-            col("o.product_id").alias("product_id"),
-            col("p.product_name").alias("product_name"),
-            col("o.quantity").alias("quantity"),
-            col("p.base_price").alias("unit_price"),
+            col("order_id"),
+            col("customer_id"),
+            col("customer_name"),
+            col("product_id"),
+            col("product_name"),
+            col("quantity"),
+            col("base_price").alias("unit_price"),
             col("subtotal"),
             col("discount_amount"),
             col("tax_amount"),
@@ -648,8 +654,8 @@ def write_outputs(processed_df, output_path):
         
         # Write rejected orders - Replicates COBOL REJECTED-ORDER-RECORD
         rejected_output = rejected_df.select(
-            col("o.order_id").alias("order_id"),
-            col("o.customer_id").alias("customer_id"),
+            col("order_id"),
+            col("customer_id"),
             col("rejection_code"),
             col("rejection_reason"),
             col("processing_date")
