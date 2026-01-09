@@ -314,3 +314,285 @@ def load_pricing_rules(spark, input_path):
     except Exception as e:
         logger.error(f"Error loading pricing rules file: {str(e)}")
         raise
+
+
+# ============================================================================
+# BUSINESS LOGIC FUNCTIONS - Validation, Calculation, and Processing
+# ============================================================================
+
+def validate_and_enrich_orders(orders_df, customers_df, products_df):
+    """
+    Validate and enrich orders with customer and product information
+    Replicates COBOL INVALID KEY checks using left joins
+    
+    Performs:
+    1. Left join with customer master on customer_id
+    2. Left join with product catalog on product_id
+    3. Adds validation flags for each join and business rule
+    
+    Validation checks (maps to COBOL 3200-VALIDATE-CUSTOMER and 3300-VALIDATE-PRODUCT):
+    - customer_found: Customer exists in master file
+    - customer_active: Customer status is 'A' (active)
+    - product_found: Product exists in catalog
+    - product_active: Product status is 'A' (active)
+    - stock_sufficient: Order quantity <= available stock
+    - quantity_valid: Quantity > 0
+    """
+    try:
+        logger.info("Validating and enriching orders")
+        
+        # Left join with customers (replicates COBOL READ CUSTOMER-MASTER-FILE INVALID KEY)
+        enriched_df = orders_df.alias("o").join(
+            customers_df.alias("c"),
+            col("o.customer_id") == col("c.customer_id"),
+            "left"
+        )
+        
+        # Left join with products (replicates COBOL READ PRODUCT-CATALOG-FILE INVALID KEY)
+        enriched_df = enriched_df.join(
+            products_df.alias("p"),
+            col("o.product_id") == col("p.product_id"),
+            "left"
+        )
+        
+        # Add validation flags (replicates COBOL validation logic)
+        enriched_df = enriched_df.withColumn(
+            "customer_found",
+            col("c.customer_id").isNotNull()
+        ).withColumn(
+            "customer_active",
+            col("c.status") == lit("A")
+        ).withColumn(
+            "product_found",
+            col("p.product_id").isNotNull()
+        ).withColumn(
+            "product_active",
+            col("p.status") == lit("A")
+        ).withColumn(
+            "stock_sufficient",
+            col("o.quantity") <= col("p.stock_quantity")
+        ).withColumn(
+            "quantity_valid",
+            col("o.quantity") > lit(0)
+        )
+        
+        logger.info(f"Enriched {enriched_df.count()} orders with customer and product data")
+        return enriched_df
+        
+    except Exception as e:
+        logger.error(f"Error validating and enriching orders: {str(e)}")
+        raise
+
+
+def apply_pricing_rules_and_calculate(enriched_df, pricing_rules_df):
+    """
+    Apply pricing rules and calculate order totals
+    Replicates COBOL 3500-CALCULATE-ORDER-TOTALS and 3510-APPLY-PRICING-RULES
+    
+    Performs:
+    1. Join with pricing rules based on customer_type and quantity ranges
+    2. Select maximum applicable discount using window functions
+    3. Calculate subtotal, discount, tax, total, and profit margin
+    
+    Calculations (maps to COBOL WORKING-STORAGE calculation fields):
+    - subtotal = quantity * base_price
+    - discount_amount = subtotal * applied_discount_pct / 100
+    - tax_amount = IF taxable_flag='Y' THEN (subtotal - discount_amount) * tax_rate / 100 ELSE 0
+    - total_amount = subtotal - discount_amount + tax_amount
+    - cost_amount = quantity * cost_price
+    - profit_margin = total_amount - cost_amount
+    """
+    try:
+        logger.info("Applying pricing rules and calculating totals")
+        
+        # Join with pricing rules - match on customer_type and quantity range
+        # Replicates COBOL PERFORM VARYING PR-IDX logic
+        df_with_rules = enriched_df.alias("e").join(
+            pricing_rules_df.alias("pr"),
+            (col("e.c.customer_type") == col("pr.customer_type")) &
+            (col("e.o.quantity") >= col("pr.min_quantity")) &
+            (col("e.o.quantity") <= col("pr.max_quantity")),
+            "left"
+        )
+        
+        # Select maximum discount for each order using window function
+        # Replicates COBOL: IF WS-PR-DISCOUNT(PR-IDX) > WS-APPLIED-DISCOUNT
+        window_spec = Window.partitionBy("e.o.order_id").orderBy(col("pr.discount_pct").desc())
+        
+        df_with_max_discount = df_with_rules.withColumn(
+            "row_num",
+            row_number().over(window_spec)
+        ).filter(
+            (col("row_num") == 1) | col("pr.discount_pct").isNull()
+        ).drop("row_num")
+        
+        # Use the maximum of order discount or rule-based discount
+        # Replicates COBOL: MOVE OT-DISCOUNT-PCT TO WS-APPLIED-DISCOUNT
+        df_with_discount = df_with_max_discount.withColumn(
+            "applied_discount_pct",
+            coalesce(
+                when(col("pr.discount_pct") > col("o.discount_pct"), col("pr.discount_pct"))
+                .otherwise(col("o.discount_pct")),
+                col("o.discount_pct"),
+                lit(0)
+            ).cast(DecimalType(4, 2))
+        )
+        
+        # Calculate subtotal - Replicates: COMPUTE WS-SUBTOTAL = OT-QUANTITY * PC-BASE-PRICE
+        df_calculated = df_with_discount.withColumn(
+            "subtotal",
+            (col("o.quantity") * col("p.base_price")).cast(DecimalType(11, 2))
+        )
+        
+        # Calculate discount amount - Replicates: COMPUTE WS-DISCOUNT-AMOUNT = WS-SUBTOTAL * WS-APPLIED-DISCOUNT / 100
+        df_calculated = df_calculated.withColumn(
+            "discount_amount",
+            (col("subtotal") * col("applied_discount_pct") / 100).cast(DecimalType(9, 2))
+        )
+        
+        # Calculate tax amount - Replicates: IF PC-TAXABLE-FLAG = 'Y' COMPUTE WS-TAX-AMOUNT...
+        df_calculated = df_calculated.withColumn(
+            "tax_amount",
+            when(
+                col("p.taxable_flag") == lit("Y"),
+                ((col("subtotal") - col("discount_amount")) * col("o.tax_rate") / 100)
+            ).otherwise(lit(0)).cast(DecimalType(9, 2))
+        )
+        
+        # Calculate total amount - Replicates: COMPUTE WS-TOTAL-AMOUNT = WS-SUBTOTAL - WS-DISCOUNT-AMOUNT + WS-TAX-AMOUNT
+        df_calculated = df_calculated.withColumn(
+            "total_amount",
+            (col("subtotal") - col("discount_amount") + col("tax_amount")).cast(DecimalType(11, 2))
+        )
+        
+        # Calculate cost amount - Replicates: COMPUTE WS-COST-AMOUNT = OT-QUANTITY * PC-COST-PRICE
+        df_calculated = df_calculated.withColumn(
+            "cost_amount",
+            (col("o.quantity") * col("p.cost_price")).cast(DecimalType(11, 2))
+        )
+        
+        # Calculate profit margin - Replicates: COMPUTE WS-PROFIT-MARGIN = WS-TOTAL-AMOUNT - WS-COST-AMOUNT
+        df_calculated = df_calculated.withColumn(
+            "profit_margin",
+            (col("total_amount") - col("cost_amount")).cast(DecimalType(7, 2))
+        )
+        
+        logger.info("Pricing rules applied and calculations completed")
+        return df_calculated
+        
+    except Exception as e:
+        logger.error(f"Error applying pricing rules and calculating: {str(e)}")
+        raise
+
+
+def check_credit_limit(df_calculated):
+    """
+    Check credit limit for each order
+    Replicates COBOL 3600-CHECK-CREDIT-LIMIT
+    
+    Performs:
+    1. Calculate available credit = credit_limit - current_balance
+    2. Check if total_amount <= available_credit
+    
+    Replicates COBOL:
+    - COMPUTE WS-AVAILABLE-CREDIT = CM-CREDIT-LIMIT - CM-CURRENT-BALANCE
+    - IF WS-TOTAL-AMOUNT > WS-AVAILABLE-CREDIT
+    """
+    try:
+        logger.info("Checking credit limits")
+        
+        # Calculate available credit - Replicates: COMPUTE WS-AVAILABLE-CREDIT
+        df_with_credit = df_calculated.withColumn(
+            "available_credit",
+            (col("c.credit_limit") - col("c.current_balance")).cast(DecimalType(11, 2))
+        )
+        
+        # Check if order is within credit limit - Replicates: IF WS-TOTAL-AMOUNT > WS-AVAILABLE-CREDIT
+        df_with_credit = df_with_credit.withColumn(
+            "credit_ok",
+            col("total_amount") <= col("available_credit")
+        )
+        
+        logger.info("Credit limit checks completed")
+        return df_with_credit
+        
+    except Exception as e:
+        logger.error(f"Error checking credit limit: {str(e)}")
+        raise
+
+
+def determine_final_status(df_with_credit):
+    """
+    Determine final validation status and rejection reasons
+    Replicates COBOL rejection logic from procedures 3200, 3300, 3400, 3600
+    
+    Combines all validation flags to determine:
+    - is_valid: Overall validation status
+    - rejection_code: Three-letter code for rejection reason
+    - rejection_reason: Descriptive message
+    
+    Rejection codes (maps to COBOL rejection handling):
+    - CNF: Customer Not Found (COBOL: ADD 1 TO WS-CUSTOMER-NOT-FOUND)
+    - IAC: Inactive Customer (COBOL: ADD 1 TO WS-INACTIVE-CUSTOMER)
+    - PNF: Product Not Found (COBOL: ADD 1 TO WS-PRODUCT-NOT-FOUND)
+    - PIA: Product Inactive/Discontinued
+    - IST: Insufficient Stock
+    - IQT: Invalid Quantity (COBOL: ADD 1 TO WS-INVALID-QUANTITY)
+    - CLE: Credit Limit Exceeded (COBOL: ADD 1 TO WS-CREDIT-LIMIT-EXCEED)
+    """
+    try:
+        logger.info("Determining final validation status")
+        
+        # Determine rejection code and reason based on validation flags
+        # Priority order matches COBOL procedure execution order
+        df_final = df_with_credit.withColumn(
+            "rejection_code",
+            when(~col("customer_found"), lit("CNF"))
+            .when(~col("customer_active"), lit("IAC"))
+            .when(~col("product_found"), lit("PNF"))
+            .when(~col("product_active"), lit("PIA"))
+            .when(~col("quantity_valid"), lit("IQT"))
+            .when(~col("stock_sufficient"), lit("IST"))
+            .when(~col("credit_ok"), lit("CLE"))
+            .otherwise(lit(None))
+        ).withColumn(
+            "rejection_reason",
+            when(~col("customer_found"), lit("CUSTOMER NOT FOUND IN MASTER FILE"))
+            .when(~col("customer_active"), lit("CUSTOMER ACCOUNT IS INACTIVE OR SUSPENDED"))
+            .when(~col("product_found"), lit("PRODUCT NOT FOUND IN CATALOG"))
+            .when(~col("product_active"), lit("PRODUCT IS DISCONTINUED OR INACTIVE"))
+            .when(~col("quantity_valid"), lit("INVALID QUANTITY - MUST BE GREATER THAN ZERO"))
+            .when(~col("stock_sufficient"), lit("INSUFFICIENT STOCK AVAILABLE"))
+            .when(~col("credit_ok"), lit("ORDER EXCEEDS CUSTOMER CREDIT LIMIT"))
+            .otherwise(lit(None))
+        )
+        
+        # Overall validation flag - Replicates COBOL: IF WS-EOF-ORDER-FLAG = 'N'
+        df_final = df_final.withColumn(
+            "is_valid",
+            col("customer_found") & 
+            col("customer_active") & 
+            col("product_found") & 
+            col("product_active") & 
+            col("quantity_valid") & 
+            col("stock_sufficient") & 
+            col("credit_ok")
+        )
+        
+        # Add processing date - Replicates: ACCEPT WS-CURRENT-DATE FROM DATE YYYYMMDD
+        df_final = df_final.withColumn(
+            "processing_date",
+            lit(datetime.now().strftime("%Y%m%d"))
+        )
+        
+        # Count validation results
+        valid_count = df_final.filter(col("is_valid")).count()
+        rejected_count = df_final.filter(~col("is_valid")).count()
+        
+        logger.info(f"Validation complete - Valid: {valid_count}, Rejected: {rejected_count}")
+        
+        return df_final
+        
+    except Exception as e:
+        logger.error(f"Error determining final status: {str(e)}")
+        raise
