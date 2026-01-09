@@ -29,21 +29,38 @@ from data_writers import write_all_outputs, write_audit_log
 # ==============================================================================
 # SPARK SESSION INITIALIZATION
 # ==============================================================================
-def create_spark_session(app_name="COBOL-Order-Processing-ETL"):
+def create_spark_session(app_name="COBOL-Order-Processing-ETL", emr_optimized=False):
     """
-    Initialize SparkSession - simplified for demo purposes.
+    Initialize SparkSession with optional EMR optimizations.
     
     Args:
         app_name: Spark application name
+        emr_optimized: Enable EMR-specific optimizations (Criterion 9)
         
     Returns:
         Configured SparkSession instance
     """
-    spark = SparkSession.builder \
-        .appName(app_name) \
-        .master("local[*]") \
-        .getOrCreate()
+    builder = SparkSession.builder.appName(app_name)
     
+    if emr_optimized:
+        # EMR-specific Spark configurations for production deployment
+        builder = builder \
+            .config("spark.sql.adaptive.enabled", "true") \
+            .config("spark.sql.adaptive.coalescePartitions.enabled", "true") \
+            .config("spark.sql.adaptive.skewJoin.enabled", "true") \
+            .config("spark.dynamicAllocation.enabled", "true") \
+            .config("spark.shuffle.service.enabled", "true") \
+            .config("spark.sql.parquet.compression.codec", "snappy") \
+            .config("spark.sql.broadcastTimeout", "600") \
+            .config("spark.network.timeout", "600s") \
+            .config("spark.executor.memoryOverhead", "1024") \
+            .config("spark.memory.fraction", "0.8") \
+            .config("spark.sql.files.maxPartitionBytes", "134217728")  # 128MB
+    else:
+        # Local mode for development/testing
+        builder = builder.master("local[*]")
+    
+    spark = builder.getOrCreate()
     spark.sparkContext.setLogLevel("ERROR")
     
     return spark
@@ -166,7 +183,8 @@ def termination(orders_read, orders_validated, orders_rejected, output_path):
 # ==============================================================================
 # PARAGRAPH 0000-MAIN-PROCESS
 # ==============================================================================
-def main_process(input_path=".", output_path="output", output_format="csv"):
+def main_process(input_path=".", output_path="output", output_format="csv", 
+                emr_optimized=False, enable_performance_tracking=False):
     """
     Main ETL process (COBOL: 0000-MAIN-PROCESS).
     
@@ -177,12 +195,31 @@ def main_process(input_path=".", output_path="output", output_format="csv"):
         PERFORM 4000-GENERATE-SUMMARY-REPORT
         PERFORM 9000-TERMINATION
         STOP RUN
+        
+    Args:
+        input_path: Path to input files
+        output_path: Path for output files
+        output_format: Output format - 'csv' or 'parquet' (Criterion 10)
+        emr_optimized: Enable EMR-specific configurations (Criterion 9)
+        enable_performance_tracking: Enable performance metrics collection (Criterion 12)
     """
+    import time
+    from pyspark.sql.utils import AnalysisException, ParseException
+    
+    # Performance tracking (Criterion 12)
+    performance_metrics = {}
+    if enable_performance_tracking:
+        performance_metrics['start_time'] = time.time()
+    
+    spark = None
+    
     try:
         # Create Spark session
         print("Creating Spark session...")
-        spark = create_spark_session()
+        spark = create_spark_session(emr_optimized=emr_optimized)
         print(f"✓ Spark session created: {spark.version}")
+        if emr_optimized:
+            print("✓ EMR optimizations enabled (Criterion 9)")
         print("")
         
         # PARAGRAPH 1000-INITIALIZATION
@@ -194,26 +231,69 @@ def main_process(input_path=".", output_path="output", output_format="csv"):
         # Read all input files
         print("READING INPUT FILES")
         print("-" * 80)
-        data = read_all_input_files(spark, input_path)
-        print(f"✓ Customer master records: {data['customers'].count()}")
-        print(f"✓ Order transactions: {data['orders'].count()}")
-        print(f"✓ Product catalog records: {data['products'].count()}")
-        print(f"✓ Pricing rules: {data['pricing_rules'].count()}")
-        print("")
+        
+        try:
+            if enable_performance_tracking:
+                read_start = time.time()
+                
+            data = read_all_input_files(spark, input_path)
+            
+            if enable_performance_tracking:
+                performance_metrics['read_time'] = time.time() - read_start
+                
+            print(f"✓ Customer master records: {data['customers'].count()}")
+            print(f"✓ Order transactions: {data['orders'].count()}")
+            print(f"✓ Product catalog records: {data['products'].count()}")
+            print(f"✓ Pricing rules: {data['pricing_rules'].count()}")
+            print("")
+            
+        except AnalysisException as e:
+            print(f"✗ DATA READ ERROR: Unable to read input files - {str(e)}")
+            write_audit_log(f"ERROR: Failed to read input files - {str(e)}", output_path, append=True)
+            raise
+        except Exception as e:
+            print(f"✗ UNEXPECTED READ ERROR: {str(e)}")
+            write_audit_log(f"ERROR: Unexpected error during file read - {str(e)}", output_path, append=True)
+            raise
         
         # PARAGRAPH 3000-PROCESS-ORDERS
-        validated_orders, rejected_orders, orders_read_count = process_all_orders(
-            data['orders'], data['customers'], data['products'],
-            data['pricing_rules'], processing_date
-        )
+        try:
+            if enable_performance_tracking:
+                process_start = time.time()
+                
+            validated_orders, rejected_orders, orders_read_count = process_all_orders(
+                data['orders'], data['customers'], data['products'],
+                data['pricing_rules'], processing_date
+            )
+            
+            if enable_performance_tracking:
+                performance_metrics['process_time'] = time.time() - process_start
+                
+        except Exception as e:
+            print(f"✗ PROCESSING ERROR: Failed during order processing - {str(e)}")
+            write_audit_log(f"ERROR: Order processing failed - {str(e)}", output_path, append=True)
+            raise
         
         # PARAGRAPH 4000-GENERATE-SUMMARY-REPORT (with writing outputs)
         print("GENERATING SUMMARY REPORT AND WRITING OUTPUTS")
         print("-" * 80)
-        write_all_outputs(
-            validated_orders, rejected_orders, orders_read_count,
-            output_path, str(processing_date), processing_time, output_format
-        )
+        
+        try:
+            if enable_performance_tracking:
+                write_start = time.time()
+                
+            write_all_outputs(
+                validated_orders, rejected_orders, orders_read_count,
+                output_path, str(processing_date), processing_time, output_format
+            )
+            
+            if enable_performance_tracking:
+                performance_metrics['write_time'] = time.time() - write_start
+                
+        except Exception as e:
+            print(f"✗ OUTPUT ERROR: Failed to write output files - {str(e)}")
+            write_audit_log(f"ERROR: Output write failed - {str(e)}", output_path, append=True)
+            raise
         
         # PARAGRAPH 9000-TERMINATION
         termination(
@@ -223,14 +303,71 @@ def main_process(input_path=".", output_path="output", output_format="csv"):
             output_path
         )
         
-        # Stop Spark session
-        spark.stop()
-        print("✓ Spark session stopped")
+        # Performance metrics reporting (Criterion 12)
+        if enable_performance_tracking:
+            performance_metrics['end_time'] = time.time()
+            performance_metrics['total_time'] = performance_metrics['end_time'] - performance_metrics['start_time']
+            
+            print("\n" + "=" * 80)
+            print("PERFORMANCE METRICS (Criterion 12)")
+            print("=" * 80)
+            print(f"Total Execution Time: {performance_metrics['total_time']:.2f} seconds")
+            print(f"  - Data Read Time: {performance_metrics.get('read_time', 0):.2f} seconds")
+            print(f"  - Processing Time: {performance_metrics.get('process_time', 0):.2f} seconds")
+            print(f"  - Output Write Time: {performance_metrics.get('write_time', 0):.2f} seconds")
+            print(f"Records Processed: {orders_read_count}")
+            print(f"Throughput: {orders_read_count / performance_metrics['total_time']:.2f} records/second")
+            print("=" * 80)
+            
+            # Write performance metrics to audit log
+            write_audit_log(
+                f"PERFORMANCE: Total={performance_metrics['total_time']:.2f}s, "
+                f"Throughput={orders_read_count / performance_metrics['total_time']:.2f} rec/s",
+                output_path, append=True
+            )
+        
         print("\n✓ ETL PROCESS COMPLETED SUCCESSFULLY\n")
         
-    except Exception as e:
-        print(f"\n✗ ERROR: {str(e)}\n")
+    except AnalysisException as e:
+        print(f"\n✗ DATA ERROR: {str(e)}")
+        print("Please check input file paths and data formats.")
+        if spark:
+            spark.stop()
         sys.exit(1)
+        
+    except ParseException as e:
+        print(f"\n✗ PARSE ERROR: {str(e)}")
+        print("Please check data format and schema definitions.")
+        if spark:
+            spark.stop()
+        sys.exit(1)
+        
+    except ValueError as e:
+        print(f"\n✗ VALIDATION ERROR: {str(e)}")
+        print("Please check input data values and business rule configurations.")
+        if spark:
+            spark.stop()
+        sys.exit(1)
+        
+    except IOError as e:
+        print(f"\n✗ FILE I/O ERROR: {str(e)}")
+        print("Please check file permissions and disk space.")
+        if spark:
+            spark.stop()
+        sys.exit(1)
+        
+    except Exception as e:
+        print(f"\n✗ UNEXPECTED ERROR: {str(e)}")
+        print("An unexpected error occurred during ETL execution.")
+        if spark:
+            spark.stop()
+        sys.exit(1)
+        
+    finally:
+        # Ensure Spark session is stopped (Criterion 11 - proper cleanup)
+        if spark:
+            spark.stop()
+            print("✓ Spark session stopped")
 
 
 # ==============================================================================

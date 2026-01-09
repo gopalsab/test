@@ -20,7 +20,14 @@ import os
 
 
 def write_validated_orders(validated_df, output_path, format="csv"):
-    """Write validated orders to CSV (COBOL: 3700-WRITE-VALIDATED-ORDER)."""
+    """
+    Write validated orders to CSV or Parquet (COBOL: 3700-WRITE-VALIDATED-ORDER).
+    
+    Args:
+        validated_df: DataFrame containing validated orders
+        output_path: Output directory path
+        format: Output format - 'csv' or 'parquet' (Criterion 10)
+    """
     output_dir = os.path.join(output_path, "validated_orders")
     output_df = validated_df.select(
         col("order_id"), col("customer_id"), col("customer_name"),
@@ -29,20 +36,49 @@ def write_validated_orders(validated_df, output_path, format="csv"):
         col("tax_amount"), col("total_amount"), col("profit_margin"),
         col("processing_date")
     )
-    output_df.coalesce(1).write.mode("overwrite").option("header", "true").csv(output_dir)
-    print(f"✓ Validated orders written to: {output_dir}")
+    
+    if format.lower() == "parquet":
+        # Parquet format with Snappy compression for EMR (Criterion 10)
+        output_df.coalesce(1).write.mode("overwrite") \
+            .option("compression", "snappy") \
+            .parquet(output_dir)
+        print(f"✓ Validated orders written to: {output_dir} (Parquet format)")
+    else:
+        # CSV format (default)
+        output_df.coalesce(1).write.mode("overwrite") \
+            .option("header", "true") \
+            .csv(output_dir)
+        print(f"✓ Validated orders written to: {output_dir} (CSV format)")
 
 
-def write_rejected_orders(rejected_df, output_path):
-    """Write rejected orders to CSV (COBOL: 3800-WRITE-REJECTED-ORDER)."""
+def write_rejected_orders(rejected_df, output_path, format="csv"):
+    """
+    Write rejected orders to CSV or Parquet (COBOL: 3800-WRITE-REJECTED-ORDER).
+    
+    Args:
+        rejected_df: DataFrame containing rejected orders
+        output_path: Output directory path
+        format: Output format - 'csv' or 'parquet' (Criterion 10)
+    """
     output_dir = os.path.join(output_path, "rejected_orders")
     output_df = rejected_df.select(
         col("order_id"), col("customer_id"),
         col("rejection_code"), col("rejection_reason"),
         col("processing_date")
     )
-    output_df.coalesce(1).write.mode("overwrite").option("header", "true").csv(output_dir)
-    print(f"✓ Rejected orders written to: {output_dir}")
+    
+    if format.lower() == "parquet":
+        # Parquet format with Snappy compression for EMR (Criterion 10)
+        output_df.coalesce(1).write.mode("overwrite") \
+            .option("compression", "snappy") \
+            .parquet(output_dir)
+        print(f"✓ Rejected orders written to: {output_dir} (Parquet format)")
+    else:
+        # CSV format (default)
+        output_df.coalesce(1).write.mode("overwrite") \
+            .option("header", "true") \
+            .csv(output_dir)
+        print(f"✓ Rejected orders written to: {output_dir} (CSV format)")
 
 
 def write_summary_report(orders_read_count, validated_df, rejected_df,
@@ -105,7 +141,18 @@ def write_audit_log(message, output_path, append=True):
 
 def write_all_outputs(validated_df, rejected_df, orders_read_count,
                      output_path, processing_date, processing_time, output_format="csv"):
-    """Write all output files in one call."""
+    """
+    Write all output files in one call.
+    
+    Args:
+        validated_df: DataFrame containing validated orders
+        rejected_df: DataFrame containing rejected orders
+        orders_read_count: Total number of orders read
+        output_path: Output directory path
+        processing_date: Processing date string
+        processing_time: Processing time string
+        output_format: Output format - 'csv' or 'parquet' (Criterion 10)
+    """
     os.makedirs(output_path, exist_ok=True)
     
     print("\n" + "=" * 80)
@@ -113,7 +160,7 @@ def write_all_outputs(validated_df, rejected_df, orders_read_count,
     print("=" * 80)
     
     write_validated_orders(validated_df, output_path, output_format)
-    write_rejected_orders(rejected_df, output_path)
+    write_rejected_orders(rejected_df, output_path, output_format)
     write_summary_report(orders_read_count, validated_df, rejected_df,
                         output_path, processing_date, processing_time)
     
@@ -123,5 +170,5 @@ def write_all_outputs(validated_df, rejected_df, orders_read_count,
     )
     
     print("=" * 80)
-    print("All output files written successfully")
+    print(f"All output files written successfully in {output_format.upper()} format")
     print("=" * 80 + "\n")

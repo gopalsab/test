@@ -25,6 +25,8 @@ def read_customer_master(spark, file_path):
     """
     Read Customer Master file and convert to DataFrame.
     
+    Supports both local filesystem paths and S3 URIs (s3a://bucket-name/path/to/CUSTMAST.DAT).
+    
     COBOL PIC to Spark mapping:
     - CM-CUSTOMER-ID: PIC 9(10) → LongType
     - CM-CUSTOMER-NAME: PIC X(50) → StringType
@@ -61,6 +63,8 @@ def read_customer_master(spark, file_path):
 def read_order_transactions(spark, file_path):
     """
     Read Order Transactions file and convert to DataFrame.
+    
+    Supports both local filesystem paths and S3 URIs (s3a://bucket-name/path/to/ORDTRANS.DAT).
     
     COBOL PIC to Spark mapping:
     - OT-ORDER-ID: PIC 9(12) → LongType
@@ -105,6 +109,8 @@ def read_product_catalog(spark, file_path):
     """
     Read Product Catalog file and convert to DataFrame.
     
+    Supports both local filesystem paths and S3 URIs (s3a://bucket-name/path/to/PRODCAT.DAT).
+    
     COBOL PIC to Spark mapping:
     - PC-PRODUCT-ID: PIC X(15) → StringType
     - PC-PRODUCT-NAME: PIC X(60) → StringType
@@ -142,6 +148,8 @@ def read_pricing_rules(spark, file_path):
     """
     Read Pricing Rules file and convert to DataFrame.
     
+    Supports both local filesystem paths and S3 URIs (s3a://bucket-name/path/to/PRICERULE.DAT).
+    
     COBOL PIC to Spark mapping:
     - PR-RULE-ID: PIC 9(5) → IntegerType
     - PR-CUSTOMER-TYPE: PIC X(2) → StringType
@@ -175,13 +183,33 @@ def read_all_input_files(spark, input_dir="."):
     """
     Read all input files and return a dictionary of DataFrames.
     
+    Supports both local filesystem paths and S3 URIs:
+    - Local: read_all_input_files(spark, "/local/path/to/data")
+    - S3: read_all_input_files(spark, "s3a://my-bucket/input-data")
+    
     Returns:
         Dictionary with keys: 'customers', 'orders', 'products', 'pricing_rules'
     """
-    customers = read_customer_master(spark, os.path.join(input_dir, "CUSTMAST.DAT"))
-    orders = read_order_transactions(spark, os.path.join(input_dir, "ORDTRANS.DAT"))
-    products = read_product_catalog(spark, os.path.join(input_dir, "PRODCAT.DAT"))
-    pricing_rules = read_pricing_rules(spark, os.path.join(input_dir, "PRICERULE.DAT"))
+    # Construct paths using S3-compatible format (forward slashes)
+    # Use os.path.join for local paths, forward slash concatenation for S3 paths
+    if input_dir.startswith("s3://") or input_dir.startswith("s3a://") or input_dir.startswith("s3n://"):
+        # S3 path construction - use forward slashes
+        base_path = input_dir.rstrip("/")
+        customer_path = f"{base_path}/CUSTMAST.DAT"
+        order_path = f"{base_path}/ORDTRANS.DAT"
+        product_path = f"{base_path}/PRODCAT.DAT"
+        pricing_path = f"{base_path}/PRICERULE.DAT"
+    else:
+        # Local filesystem path construction - use os.path.join
+        customer_path = os.path.join(input_dir, "CUSTMAST.DAT")
+        order_path = os.path.join(input_dir, "ORDTRANS.DAT")
+        product_path = os.path.join(input_dir, "PRODCAT.DAT")
+        pricing_path = os.path.join(input_dir, "PRICERULE.DAT")
+    
+    customers = read_customer_master(spark, customer_path)
+    orders = read_order_transactions(spark, order_path)
+    products = read_product_catalog(spark, product_path)
+    pricing_rules = read_pricing_rules(spark, pricing_path)
     
     return {
         'customers': customers,

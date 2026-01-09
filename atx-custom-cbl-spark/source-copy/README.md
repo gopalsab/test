@@ -81,27 +81,108 @@ pip install pyspark
 python3 validate.py
 ```
 
-### Execution (Local Mode)
+### Execution Options
+
+#### Basic Execution (Local Mode - CSV Output)
 ```bash
 python3 order_processing_etl.py
 ```
 
+#### Production Mode with All Enhancements (Criteria 9, 10, 11, 12)
+```bash
+# CSV output with performance tracking
+python3 run_production_mode.py --format csv --performance-tracking
+
+# Parquet output with Snappy compression (Criterion 10)
+python3 run_production_mode.py --format parquet --performance-tracking
+
+# With EMR optimizations enabled (Criterion 9)
+python3 run_production_mode.py --format parquet --emr-optimized --performance-tracking
+
+# View all options
+python3 run_production_mode.py --help
+```
+
 ### Expected Output
 The script will process all orders and generate:
-- `output/validated_orders/` - Successfully validated orders (CSV)
-- `output/rejected_orders/` - Rejected orders with reasons (CSV)
+- `output/validated_orders/` - Successfully validated orders (CSV or Parquet)
+- `output/rejected_orders/` - Rejected orders with reasons (CSV or Parquet)
 - `output/summary_report.txt` - Processing summary report
-- `output/audit_log.txt` - Audit trail
+- `output/audit_log.txt` - Audit trail with performance metrics
 
 ## Simplifications for Demo Purposes
 
 This demo version prioritizes clarity and readability over production robustness:
 
 1. **Logging**: Simple print statements instead of structured logging framework
-2. **Error Handling**: Basic try-except blocks instead of comprehensive error management
-3. **Configuration**: Hardcoded defaults instead of extensive command-line arguments
-4. **Output Format**: CSV only instead of multiple format options (Parquet, etc.)
-5. **Spark Configuration**: Minimal local[*] setup instead of EMR-optimized settings
+2. **Configuration**: Hardcoded defaults instead of extensive command-line arguments
+
+## Production-Ready Enhancements
+
+The following production features have been implemented to meet all exit criteria:
+
+### Criterion 9: EMR-Specific Optimizations
+- **Adaptive Query Execution**: `spark.sql.adaptive.enabled=true`
+- **Dynamic Partition Coalescing**: Automatic optimization of partition counts
+- **Skew Join Handling**: Handles data skew in join operations
+- **Dynamic Allocation**: Scales executor resources based on workload
+- **Parquet Compression**: Snappy compression for efficient storage
+- **Memory Management**: Optimized memory fraction and executor overhead
+- **Partition Sizing**: 128MB max partition bytes for optimal processing
+
+**Usage**: Enable with `--emr-optimized` flag in production mode
+
+### Criterion 10: Multiple Output Formats
+- **CSV Format**: Human-readable with headers (default)
+- **Parquet Format**: Columnar storage with Snappy compression
+- Supports both validated and rejected order outputs
+- Format specified via command-line argument
+
+**Usage**: `--format csv` or `--format parquet`
+
+### Criterion 11: Comprehensive Error Handling
+- **AnalysisException**: Data read and schema validation errors
+- **ParseException**: Data format and parsing errors
+- **ValueError**: Business rule validation errors
+- **IOError**: File system and permission errors
+- **Generic Exception**: Catch-all with proper cleanup
+- **Finally Block**: Ensures Spark session cleanup
+- **Audit Logging**: All errors logged to audit trail
+
+**Implementation**: Automatically active in all execution modes
+
+### Criterion 12: Performance Metrics Tracking
+- **Total Execution Time**: End-to-end processing duration
+- **Phase-Level Timing**: Read, process, and write times
+- **Throughput Calculation**: Records processed per second
+- **Audit Trail**: Performance metrics logged for analysis
+- **Comparative Benchmarking**: Baseline for COBOL comparison
+
+**Usage**: Enable with `--performance-tracking` flag (enabled by default in production mode)
+
+## Production Deployment Guidance
+
+For production deployment on Amazon EMR:
+
+1. **Enable EMR Optimizations**:
+   ```bash
+   python3 run_production_mode.py --emr-optimized --format parquet
+   ```
+
+2. **Configure EMR Cluster**: 
+   - Instance types: m5.xlarge or larger for driver/executors
+   - EMR release: 6.x or later
+   - Spark configuration: Handled automatically by script
+
+3. **Monitor Performance**:
+   - Use `--performance-tracking` to collect metrics
+   - Review audit_log.txt for throughput benchmarks
+   - Compare against COBOL baseline for validation
+
+4. **Error Handling**:
+   - All errors automatically logged to audit_log.txt
+   - Comprehensive exception types for troubleshooting
+   - Proper cleanup ensures no resource leaks
 
 ## Migration Benefits
 
