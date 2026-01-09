@@ -1,32 +1,25 @@
 """
-PySpark Business Logic Module for COBOL ETL Migration
-======================================================
-This module converts procedural COBOL logic from the PROCEDURE DIVISION
-into functional PySpark DataFrame transformations.
+PySpark Business Logic Module - SIMPLIFIED FOR DEMO
+====================================================
+Converts COBOL PROCEDURE DIVISION logic to PySpark DataFrame operations.
 
 COBOL Paragraphs Implemented:
-- 3200-VALIDATE-CUSTOMER: Customer existence and status validation
-- 3300-VALIDATE-PRODUCT: Product existence, status, and stock validation
-- 3400-VALIDATE-QUANTITY: Quantity validation
-- 3500-CALCULATE-ORDER-TOTALS: Price calculations and discounts
-- 3510-APPLY-PRICING-RULES: Volume-based discount application
-- 3600-CHECK-CREDIT-LIMIT: Credit limit validation
+- 3200-VALIDATE-CUSTOMER
+- 3300-VALIDATE-PRODUCT  
+- 3400-VALIDATE-QUANTITY
+- 3500-CALCULATE-ORDER-TOTALS
+- 3510-APPLY-PRICING-RULES
+- 3600-CHECK-CREDIT-LIMIT
 
 Author: Migration Team
 Date: 2026-01-09
 """
 
 from pyspark.sql import DataFrame
-from pyspark.sql.functions import (
-    col, lit, when, coalesce, greatest,
-    current_date, date_format
-)
-from decimal import Decimal
+from pyspark.sql.functions import col, lit, when, greatest
 
 
-# ==============================================================================
-# REJECTION CODES AND MESSAGES (from COBOL WORKING-STORAGE)
-# ==============================================================================
+# Rejection codes and messages (from COBOL WORKING-STORAGE)
 REJECTION_CODES = {
     'CUSTOMER_NOT_FOUND': 'CNF',
     'INACTIVE_CUSTOMER': 'IAC',
@@ -48,49 +41,22 @@ REJECTION_MESSAGES = {
 }
 
 
+
 # ==============================================================================
 # PARAGRAPH 3200-VALIDATE-CUSTOMER
 # ==============================================================================
-def validate_customer(orders_df: DataFrame, customers_df: DataFrame, 
-                      processing_date: int) -> tuple:
-    """
-    Validate customer existence and active status.
+def validate_customer(orders_df, customers_df, processing_date):
+    """Validate customer existence and active status (COBOL: 3200-VALIDATE-CUSTOMER)."""
     
-    COBOL Logic:
-        MOVE OT-CUSTOMER-ID TO CM-CUSTOMER-ID
-        READ CUSTOMER-MASTER-FILE
-            INVALID KEY
-                ADD 1 TO WS-CUSTOMER-NOT-FOUND
-                MOVE 'CNF' TO RO-REJECTION-CODE
-                PERFORM 3800-WRITE-REJECTED-ORDER
-            NOT INVALID KEY
-                IF NOT CM-ACTIVE
-                    ADD 1 TO WS-INACTIVE-CUSTOMER
-                    MOVE 'IAC' TO RO-REJECTION-CODE
-                    PERFORM 3800-WRITE-REJECTED-ORDER
-                END-IF
-        END-READ.
-    
-    Args:
-        orders_df: DataFrame with order transactions
-        customers_df: DataFrame with customer master records
-        processing_date: Current processing date (YYYYMMDD format)
-        
-    Returns:
-        Tuple of (validated_df, rejected_df)
-    """
-    # Perform LEFT JOIN to identify customers not found
-    joined_df = orders_df.alias("o").join(
+    # LEFT JOIN to check customer existence
+    joined = orders_df.alias("o").join(
         customers_df.alias("c"),
         col("o.customer_id") == col("c.customer_id"),
         "left"
     )
     
-    # Separate validated from rejected orders
-    # Reject if customer not found (NULL after left join)
-    rejected_customer_not_found = joined_df.filter(
-        col("c.customer_id").isNull()
-    ).select(
+    # Reject: Customer not found
+    rejected_not_found = joined.filter(col("c.customer_id").isNull()).select(
         col("o.order_id"),
         col("o.customer_id"),
         lit(REJECTION_CODES['CUSTOMER_NOT_FOUND']).alias("rejection_code"),
@@ -98,8 +64,8 @@ def validate_customer(orders_df: DataFrame, customers_df: DataFrame,
         lit(processing_date).alias("processing_date")
     )
     
-    # Reject if customer is not active (status != 'A')
-    rejected_inactive_customer = joined_df.filter(
+    # Reject: Customer inactive
+    rejected_inactive = joined.filter(
         col("c.customer_id").isNotNull() & (col("c.status") != 'A')
     ).select(
         col("o.order_id"),
@@ -109,11 +75,11 @@ def validate_customer(orders_df: DataFrame, customers_df: DataFrame,
         lit(processing_date).alias("processing_date")
     )
     
-    # Orders that pass customer validation
-    validated_df = joined_df.filter(
+    # Validated orders
+    validated = joined.filter(
         col("c.customer_id").isNotNull() & (col("c.status") == 'A')
     ).select(
-        col("o.*"),  # All order fields
+        col("o.*"),
         col("c.customer_name"),
         col("c.customer_type"),
         col("c.credit_limit"),
@@ -121,58 +87,24 @@ def validate_customer(orders_df: DataFrame, customers_df: DataFrame,
         col("c.discount_tier")
     )
     
-    # Combine all customer-related rejections
-    rejected_df = rejected_customer_not_found.union(rejected_inactive_customer)
-    
-    return (validated_df, rejected_df)
+    return (validated, rejected_not_found.union(rejected_inactive))
 
 
 # ==============================================================================
 # PARAGRAPH 3300-VALIDATE-PRODUCT
 # ==============================================================================
-def validate_product(orders_df: DataFrame, products_df: DataFrame,
-                     processing_date: int) -> tuple:
-    """
-    Validate product existence, active status, and stock availability.
+def validate_product(orders_df, products_df, processing_date):
+    """Validate product existence, status, and stock (COBOL: 3300-VALIDATE-PRODUCT)."""
     
-    COBOL Logic:
-        MOVE OT-PRODUCT-ID TO PC-PRODUCT-ID
-        READ PRODUCT-CATALOG-FILE
-            INVALID KEY
-                ADD 1 TO WS-PRODUCT-NOT-FOUND
-                MOVE 'PNF' TO RO-REJECTION-CODE
-                PERFORM 3800-WRITE-REJECTED-ORDER
-            NOT INVALID KEY
-                IF NOT PC-ACTIVE
-                    MOVE 'PIA' TO RO-REJECTION-CODE
-                    PERFORM 3800-WRITE-REJECTED-ORDER
-                ELSE
-                    IF OT-QUANTITY > PC-STOCK-QUANTITY
-                        MOVE 'IST' TO RO-REJECTION-CODE
-                        PERFORM 3800-WRITE-REJECTED-ORDER
-                    END-IF
-                END-IF
-        END-READ.
-    
-    Args:
-        orders_df: DataFrame with orders (already validated for customer)
-        products_df: DataFrame with product catalog records
-        processing_date: Current processing date (YYYYMMDD format)
-        
-    Returns:
-        Tuple of (validated_df, rejected_df)
-    """
-    # Perform LEFT JOIN to identify products not found
-    joined_df = orders_df.alias("o").join(
+    # LEFT JOIN to check product existence
+    joined = orders_df.alias("o").join(
         products_df.alias("p"),
         col("o.product_id") == col("p.product_id"),
         "left"
     )
     
-    # Reject if product not found (NULL after left join)
-    rejected_product_not_found = joined_df.filter(
-        col("p.product_id").isNull()
-    ).select(
+    # Reject: Product not found
+    rejected_not_found = joined.filter(col("p.product_id").isNull()).select(
         col("o.order_id"),
         col("o.customer_id"),
         lit(REJECTION_CODES['PRODUCT_NOT_FOUND']).alias("rejection_code"),
@@ -180,8 +112,8 @@ def validate_product(orders_df: DataFrame, products_df: DataFrame,
         lit(processing_date).alias("processing_date")
     )
     
-    # Reject if product is not active (status != 'A')
-    rejected_product_inactive = joined_df.filter(
+    # Reject: Product inactive
+    rejected_inactive = joined.filter(
         col("p.product_id").isNotNull() & (col("p.status") != 'A')
     ).select(
         col("o.order_id"),
@@ -191,8 +123,8 @@ def validate_product(orders_df: DataFrame, products_df: DataFrame,
         lit(processing_date).alias("processing_date")
     )
     
-    # Reject if insufficient stock (quantity > stock_quantity)
-    rejected_insufficient_stock = joined_df.filter(
+    # Reject: Insufficient stock
+    rejected_stock = joined.filter(
         col("p.product_id").isNotNull() & 
         (col("p.status") == 'A') &
         (col("o.quantity") > col("p.stock_quantity"))
@@ -204,13 +136,13 @@ def validate_product(orders_df: DataFrame, products_df: DataFrame,
         lit(processing_date).alias("processing_date")
     )
     
-    # Orders that pass product validation
-    validated_df = joined_df.filter(
+    # Validated orders
+    validated = joined.filter(
         col("p.product_id").isNotNull() & 
         (col("p.status") == 'A') &
         (col("o.quantity") <= col("p.stock_quantity"))
     ).select(
-        col("o.*"),  # All order and customer fields
+        col("o.*"),
         col("p.product_name"),
         col("p.category_code"),
         col("p.base_price"),
@@ -219,40 +151,17 @@ def validate_product(orders_df: DataFrame, products_df: DataFrame,
         col("p.taxable_flag")
     )
     
-    # Combine all product-related rejections
-    rejected_df = rejected_product_not_found.union(
-        rejected_product_inactive
-    ).union(rejected_insufficient_stock)
-    
-    return (validated_df, rejected_df)
+    return (validated, rejected_not_found.union(rejected_inactive).union(rejected_stock))
 
 
 # ==============================================================================
 # PARAGRAPH 3400-VALIDATE-QUANTITY
 # ==============================================================================
-def validate_quantity(orders_df: DataFrame, processing_date: int) -> tuple:
-    """
-    Validate that order quantity is greater than zero.
+def validate_quantity(orders_df, processing_date):
+    """Validate quantity is greater than zero (COBOL: 3400-VALIDATE-QUANTITY)."""
     
-    COBOL Logic:
-        IF OT-QUANTITY <= ZERO
-            ADD 1 TO WS-INVALID-QUANTITY
-            MOVE 'IQT' TO RO-REJECTION-CODE
-            MOVE WS-REJECT-INVALID-QTY TO RO-REJECTION-REASON
-            PERFORM 3800-WRITE-REJECTED-ORDER
-        END-IF.
-    
-    Args:
-        orders_df: DataFrame with orders (already validated for customer and product)
-        processing_date: Current processing date (YYYYMMDD format)
-        
-    Returns:
-        Tuple of (validated_df, rejected_df)
-    """
-    # Reject if quantity <= 0
-    rejected_df = orders_df.filter(
-        col("quantity") <= 0
-    ).select(
+    # Reject: Invalid quantity
+    rejected = orders_df.filter(col("quantity") <= 0).select(
         col("order_id"),
         col("customer_id"),
         lit(REJECTION_CODES['INVALID_QUANTITY']).alias("rejection_code"),
@@ -260,43 +169,20 @@ def validate_quantity(orders_df: DataFrame, processing_date: int) -> tuple:
         lit(processing_date).alias("processing_date")
     )
     
-    # Orders that pass quantity validation
-    validated_df = orders_df.filter(col("quantity") > 0)
+    # Validated orders
+    validated = orders_df.filter(col("quantity") > 0)
     
-    return (validated_df, rejected_df)
+    return (validated, rejected)
 
 
 # ==============================================================================
 # PARAGRAPH 3510-APPLY-PRICING-RULES
 # ==============================================================================
-def apply_pricing_rules(orders_df: DataFrame, pricing_rules_df: DataFrame) -> DataFrame:
-    """
-    Apply volume-based discount rules based on customer type and quantity.
+def apply_pricing_rules(orders_df, pricing_rules_df):
+    """Apply volume-based discount rules (COBOL: 3510-APPLY-PRICING-RULES)."""
     
-    COBOL Logic:
-        MOVE OT-DISCOUNT-PCT TO WS-APPLIED-DISCOUNT
-        PERFORM VARYING PR-IDX FROM 1 BY 1
-            UNTIL PR-IDX > WS-PRICING-RULE-COUNT
-            IF WS-PR-CUST-TYPE(PR-IDX) = CM-CUSTOMER-TYPE
-                IF OT-QUANTITY >= WS-PR-MIN-QTY(PR-IDX)
-                    IF OT-QUANTITY <= WS-PR-MAX-QTY(PR-IDX)
-                        IF WS-PR-DISCOUNT(PR-IDX) > WS-APPLIED-DISCOUNT
-                            MOVE WS-PR-DISCOUNT(PR-IDX) TO WS-APPLIED-DISCOUNT
-                        END-IF
-                    END-IF
-                END-IF
-            END-IF
-        END-PERFORM.
-    
-    Args:
-        orders_df: DataFrame with orders
-        pricing_rules_df: DataFrame with pricing rules
-        
-    Returns:
-        DataFrame with applied_discount column added
-    """
-    # Join orders with pricing rules on customer type
-    joined_df = orders_df.alias("o").join(
+    # Join orders with pricing rules
+    joined = orders_df.alias("o").join(
         pricing_rules_df.alias("pr"),
         (col("o.customer_type") == col("pr.customer_type")) &
         (col("o.category_code") == col("pr.product_category")) &
@@ -305,133 +191,63 @@ def apply_pricing_rules(orders_df: DataFrame, pricing_rules_df: DataFrame) -> Da
         "left"
     )
     
-    # Select the maximum discount that applies (COBOL logic: if discount > current, use it)
-    # Using greatest() to get the higher value between order discount and rule discount
-    result_df = joined_df.withColumn(
+    # Apply the higher discount (order discount or pricing rule discount)
+    result = joined.withColumn(
         "applied_discount",
         when(
             col("pr.discount_pct").isNotNull(),
             greatest(col("o.discount_pct"), col("pr.discount_pct"))
         ).otherwise(col("o.discount_pct"))
-    )
+    ).select(col("o.*"), col("applied_discount")).dropDuplicates(["order_id"])
     
-    # Drop duplicate columns from join and select only order fields
-    result_df = result_df.select(
-        col("o.*"),
-        col("applied_discount")
-    ).dropDuplicates(["order_id"])
-    
-    return result_df
+    return result
 
 
 # ==============================================================================
 # PARAGRAPH 3500-CALCULATE-ORDER-TOTALS
 # ==============================================================================
-def calculate_order_totals(orders_df: DataFrame, pricing_rules_df: DataFrame) -> DataFrame:
-    """
-    Calculate order totals including subtotal, discount, tax, total, and profit.
+def calculate_order_totals(orders_df, pricing_rules_df):
+    """Calculate subtotal, discount, tax, total, profit (COBOL: 3500-CALCULATE-ORDER-TOTALS)."""
     
-    COBOL Logic:
-        COMPUTE WS-SUBTOTAL = OT-QUANTITY * PC-BASE-PRICE
-        PERFORM 3510-APPLY-PRICING-RULES
-        COMPUTE WS-DISCOUNT-AMOUNT = WS-SUBTOTAL * WS-APPLIED-DISCOUNT / 100
-        IF PC-TAXABLE-FLAG = 'Y'
-            COMPUTE WS-TAX-AMOUNT = 
-                (WS-SUBTOTAL - WS-DISCOUNT-AMOUNT) * OT-TAX-RATE / 100
-        ELSE
-            MOVE ZERO TO WS-TAX-AMOUNT
-        END-IF
-        COMPUTE WS-TOTAL-AMOUNT = 
-            WS-SUBTOTAL - WS-DISCOUNT-AMOUNT + WS-TAX-AMOUNT
-        COMPUTE WS-COST-AMOUNT = OT-QUANTITY * PC-COST-PRICE
-        COMPUTE WS-PROFIT-MARGIN = WS-TOTAL-AMOUNT - WS-COST-AMOUNT.
+    # Apply pricing rules first
+    orders = apply_pricing_rules(orders_df, pricing_rules_df)
     
-    Args:
-        orders_df: DataFrame with validated orders
-        pricing_rules_df: DataFrame with pricing rules
-        
-    Returns:
-        DataFrame with calculation columns added
-    """
-    # First apply pricing rules to get applied_discount
-    orders_with_discount = apply_pricing_rules(orders_df, pricing_rules_df)
+    # Subtotal = quantity * base_price
+    orders = orders.withColumn("subtotal", (col("quantity") * col("base_price")).cast("decimal(11,2)"))
     
-    # Calculate subtotal: quantity * base_price
-    result_df = orders_with_discount.withColumn(
-        "subtotal",
-        (col("quantity") * col("base_price")).cast("decimal(11,2)")
-    )
+    # Discount amount = subtotal * applied_discount / 100
+    orders = orders.withColumn("discount_amount", (col("subtotal") * col("applied_discount") / 100.0).cast("decimal(9,2)"))
     
-    # Calculate discount amount: subtotal * applied_discount / 100
-    result_df = result_df.withColumn(
-        "discount_amount",
-        (col("subtotal") * col("applied_discount") / 100.0).cast("decimal(9,2)")
-    )
-    
-    # Calculate tax amount: (subtotal - discount) * tax_rate / 100 if taxable
-    result_df = result_df.withColumn(
-        "tax_amount",
-        when(
-            col("taxable_flag") == 'Y',
-            ((col("subtotal") - col("discount_amount")) * col("tax_rate") / 100.0)
+    # Tax amount = (subtotal - discount) * tax_rate / 100 if taxable
+    orders = orders.withColumn("tax_amount",
+        when(col("taxable_flag") == 'Y', 
+             ((col("subtotal") - col("discount_amount")) * col("tax_rate") / 100.0)
         ).otherwise(lit(0.0)).cast("decimal(9,2)")
     )
     
-    # Calculate total amount: subtotal - discount + tax
-    result_df = result_df.withColumn(
-        "total_amount",
-        (col("subtotal") - col("discount_amount") + col("tax_amount")).cast("decimal(11,2)")
-    )
+    # Total amount = subtotal - discount + tax
+    orders = orders.withColumn("total_amount", (col("subtotal") - col("discount_amount") + col("tax_amount")).cast("decimal(11,2)"))
     
-    # Calculate cost amount: quantity * cost_price
-    result_df = result_df.withColumn(
-        "cost_amount",
-        (col("quantity") * col("cost_price")).cast("decimal(11,2)")
-    )
+    # Cost amount = quantity * cost_price
+    orders = orders.withColumn("cost_amount", (col("quantity") * col("cost_price")).cast("decimal(11,2)"))
     
-    # Calculate profit margin: total_amount - cost_amount
-    result_df = result_df.withColumn(
-        "profit_margin",
-        (col("total_amount") - col("cost_amount")).cast("decimal(7,2)")
-    )
+    # Profit margin = total_amount - cost_amount
+    orders = orders.withColumn("profit_margin", (col("total_amount") - col("cost_amount")).cast("decimal(7,2)"))
     
-    return result_df
+    return orders
 
 
 # ==============================================================================
 # PARAGRAPH 3600-CHECK-CREDIT-LIMIT
 # ==============================================================================
-def check_credit_limit(orders_df: DataFrame, processing_date: int) -> tuple:
-    """
-    Validate that order total does not exceed customer's available credit.
+def check_credit_limit(orders_df, processing_date):
+    """Validate order doesn't exceed available credit (COBOL: 3600-CHECK-CREDIT-LIMIT)."""
     
-    COBOL Logic:
-        COMPUTE WS-AVAILABLE-CREDIT = 
-            CM-CREDIT-LIMIT - CM-CURRENT-BALANCE
-        IF WS-TOTAL-AMOUNT > WS-AVAILABLE-CREDIT
-            ADD 1 TO WS-CREDIT-LIMIT-EXCEED
-            MOVE 'CLE' TO RO-REJECTION-CODE
-            MOVE WS-REJECT-CREDIT-EXCEED TO RO-REJECTION-REASON
-            PERFORM 3800-WRITE-REJECTED-ORDER
-        END-IF.
-    
-    Args:
-        orders_df: DataFrame with calculated order totals
-        processing_date: Current processing date (YYYYMMDD format)
-        
-    Returns:
-        Tuple of (validated_df, rejected_df)
-    """
     # Calculate available credit
-    orders_with_credit = orders_df.withColumn(
-        "available_credit",
-        (col("credit_limit") - col("current_balance")).cast("decimal(11,2)")
-    )
+    orders = orders_df.withColumn("available_credit", (col("credit_limit") - col("current_balance")).cast("decimal(11,2)"))
     
-    # Reject if total_amount > available_credit
-    rejected_df = orders_with_credit.filter(
-        col("total_amount") > col("available_credit")
-    ).select(
+    # Reject: Credit limit exceeded
+    rejected = orders.filter(col("total_amount") > col("available_credit")).select(
         col("order_id"),
         col("customer_id"),
         lit(REJECTION_CODES['CREDIT_LIMIT_EXCEEDED']).alias("rejection_code"),
@@ -439,65 +255,49 @@ def check_credit_limit(orders_df: DataFrame, processing_date: int) -> tuple:
         lit(processing_date).alias("processing_date")
     )
     
-    # Orders that pass credit limit validation
-    validated_df = orders_with_credit.filter(
-        col("total_amount") <= col("available_credit")
-    )
+    # Validated orders
+    validated = orders.filter(col("total_amount") <= col("available_credit"))
     
-    return (validated_df, rejected_df)
+    return (validated, rejected)
 
 
 # ==============================================================================
 # COMPLETE ORDER VALIDATION PIPELINE
 # ==============================================================================
-def process_orders(orders_df: DataFrame, customers_df: DataFrame,
-                   products_df: DataFrame, pricing_rules_df: DataFrame,
-                   processing_date: int) -> tuple:
+def process_orders(orders_df, customers_df, products_df, pricing_rules_df, processing_date):
     """
-    Complete order validation and processing pipeline.
+    Complete order validation pipeline (COBOL: 3100-VALIDATE-ORDER).
     
-    Replicates COBOL paragraph flow:
-        3100-VALIDATE-ORDER
-            3200-VALIDATE-CUSTOMER
-            3300-VALIDATE-PRODUCT
-            3400-VALIDATE-QUANTITY
-            3500-CALCULATE-ORDER-TOTALS
-            3600-CHECK-CREDIT-LIMIT
-            3700-WRITE-VALIDATED-ORDER or 3800-WRITE-REJECTED-ORDER
-    
-    Args:
-        orders_df: DataFrame with order transactions
-        customers_df: DataFrame with customer master records
-        products_df: DataFrame with product catalog records
-        pricing_rules_df: DataFrame with pricing rules
-        processing_date: Current processing date (YYYYMMDD format)
-        
-    Returns:
-        Tuple of (validated_orders_df, rejected_orders_df)
+    Sequential validation flow:
+        3200-VALIDATE-CUSTOMER
+        3300-VALIDATE-PRODUCT
+        3400-VALIDATE-QUANTITY
+        3500-CALCULATE-ORDER-TOTALS
+        3600-CHECK-CREDIT-LIMIT
     """
-    all_rejected_orders = []
+    all_rejected = []
     
-    # Step 1: Validate Customer (3200-VALIDATE-CUSTOMER)
-    validated_df, rejected_df = validate_customer(orders_df, customers_df, processing_date)
-    all_rejected_orders.append(rejected_df)
+    # 3200-VALIDATE-CUSTOMER
+    validated, rejected = validate_customer(orders_df, customers_df, processing_date)
+    all_rejected.append(rejected)
     
-    # Step 2: Validate Product (3300-VALIDATE-PRODUCT)
-    validated_df, rejected_df = validate_product(validated_df, products_df, processing_date)
-    all_rejected_orders.append(rejected_df)
+    # 3300-VALIDATE-PRODUCT
+    validated, rejected = validate_product(validated, products_df, processing_date)
+    all_rejected.append(rejected)
     
-    # Step 3: Validate Quantity (3400-VALIDATE-QUANTITY)
-    validated_df, rejected_df = validate_quantity(validated_df, processing_date)
-    all_rejected_orders.append(rejected_df)
+    # 3400-VALIDATE-QUANTITY
+    validated, rejected = validate_quantity(validated, processing_date)
+    all_rejected.append(rejected)
     
-    # Step 4: Calculate Order Totals (3500-CALCULATE-ORDER-TOTALS with 3510-APPLY-PRICING-RULES)
-    validated_df = calculate_order_totals(validated_df, pricing_rules_df)
+    # 3500-CALCULATE-ORDER-TOTALS (includes 3510-APPLY-PRICING-RULES)
+    validated = calculate_order_totals(validated, pricing_rules_df)
     
-    # Step 5: Check Credit Limit (3600-CHECK-CREDIT-LIMIT)
-    validated_df, rejected_df = check_credit_limit(validated_df, processing_date)
-    all_rejected_orders.append(rejected_df)
+    # 3600-CHECK-CREDIT-LIMIT
+    validated, rejected = check_credit_limit(validated, processing_date)
+    all_rejected.append(rejected)
     
-    # Prepare validated orders output (3700-WRITE-VALIDATED-ORDER)
-    validated_orders = validated_df.select(
+    # Prepare validated orders output
+    validated_orders = validated.select(
         col("order_id"),
         col("customer_id"),
         col("customer_name"),
@@ -513,25 +313,10 @@ def process_orders(orders_df: DataFrame, customers_df: DataFrame,
         lit(processing_date).alias("processing_date")
     )
     
-    # Combine all rejected orders (3800-WRITE-REJECTED-ORDER)
-    rejected_orders = all_rejected_orders[0]
-    for rejected in all_rejected_orders[1:]:
+    # Combine all rejected orders
+    rejected_orders = all_rejected[0]
+    for rejected in all_rejected[1:]:
         rejected_orders = rejected_orders.union(rejected)
     
     return (validated_orders, rejected_orders)
 
-
-# ==============================================================================
-# MODULE EXPORTS
-# ==============================================================================
-__all__ = [
-    'validate_customer',
-    'validate_product',
-    'validate_quantity',
-    'apply_pricing_rules',
-    'calculate_order_totals',
-    'check_credit_limit',
-    'process_orders',
-    'REJECTION_CODES',
-    'REJECTION_MESSAGES'
-]
