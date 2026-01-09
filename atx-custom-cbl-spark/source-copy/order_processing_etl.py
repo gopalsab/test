@@ -31,7 +31,16 @@ from data_writers import write_all_outputs, write_audit_log
 # ==============================================================================
 def create_spark_session(app_name="COBOL-Order-Processing-ETL", emr_optimized=False):
     """
-    Initialize SparkSession with optional EMR optimizations.
+    Initialize SparkSession with optional EMR optimizations and S3 integration.
+    
+    S3 Configuration:
+    - Configures S3A filesystem implementation for S3 access
+    - Uses AWS DefaultAWSCredentialsProviderChain for authentication
+    - Applies S3 performance optimizations (fast upload, multipart, connection pooling)
+    
+    Note: hadoop-aws and aws-java-sdk-bundle dependencies must be available in the
+    execution environment. EMR and Glue include these by default. For local development,
+    these can be added via spark-submit --packages or spark.jars.packages configuration.
     
     Args:
         app_name: Spark application name
@@ -41,6 +50,16 @@ def create_spark_session(app_name="COBOL-Order-Processing-ETL", emr_optimized=Fa
         Configured SparkSession instance
     """
     builder = SparkSession.builder.appName(app_name)
+    
+    # S3 Integration - Common configurations for both local and EMR modes
+    builder = builder \
+        .config("spark.hadoop.fs.s3a.impl", "org.apache.hadoop.fs.s3a.S3AFileSystem") \
+        .config("spark.hadoop.fs.s3a.aws.credentials.provider", 
+                "com.amazonaws.auth.DefaultAWSCredentialsProviderChain") \
+        .config("spark.hadoop.fs.s3a.fast.upload", "true") \
+        .config("spark.hadoop.fs.s3a.multipart.size", "104857600") \
+        .config("spark.hadoop.fs.s3a.connection.maximum", "100") \
+        .config("spark.hadoop.fs.s3a.block.size", "134217728")
     
     if emr_optimized:
         # EMR-specific Spark configurations for production deployment
