@@ -596,3 +596,320 @@ def determine_final_status(df_with_credit):
     except Exception as e:
         logger.error(f"Error determining final status: {str(e)}")
         raise
+
+
+# ============================================================================
+# OUTPUT WRITING FUNCTIONS
+# ============================================================================
+
+def write_outputs(processed_df, output_path):
+    """
+    Write validated and rejected orders to separate CSV files
+    Replicates COBOL 3700-WRITE-VALIDATED-ORDER and 3800-WRITE-REJECTED-ORDER
+    
+    Splits processed DataFrame into:
+    1. Validated orders (is_valid == True) -> validated_orders.csv
+    2. Rejected orders (is_valid == False) -> rejected_orders.csv
+    
+    Output formats match COBOL FD file structures:
+    - VALIDATED-ORDERS-FILE: order details with calculations
+    - REJECTED-ORDERS-FILE: order ID, customer ID, rejection info
+    """
+    try:
+        logger.info("Writing output files")
+        
+        # Split into validated and rejected
+        validated_df = processed_df.filter(col("is_valid") == True)
+        rejected_df = processed_df.filter(col("is_valid") == False)
+        
+        # Write validated orders - Replicates COBOL VALIDATED-ORDER-RECORD
+        validated_output = validated_df.select(
+            col("o.order_id").alias("order_id"),
+            col("o.customer_id").alias("customer_id"),
+            col("c.customer_name").alias("customer_name"),
+            col("o.product_id").alias("product_id"),
+            col("p.product_name").alias("product_name"),
+            col("o.quantity").alias("quantity"),
+            col("p.base_price").alias("unit_price"),
+            col("subtotal"),
+            col("discount_amount"),
+            col("tax_amount"),
+            col("total_amount"),
+            col("profit_margin"),
+            col("processing_date")
+        )
+        
+        validated_output.coalesce(1).write.mode("overwrite") \
+            .option("header", "true") \
+            .csv(f"{output_path}/validated_orders")
+        
+        validated_count = validated_df.count()
+        logger.info(f"Wrote {validated_count} validated orders to {output_path}/validated_orders")
+        
+        # Write rejected orders - Replicates COBOL REJECTED-ORDER-RECORD
+        rejected_output = rejected_df.select(
+            col("o.order_id").alias("order_id"),
+            col("o.customer_id").alias("customer_id"),
+            col("rejection_code"),
+            col("rejection_reason"),
+            col("processing_date")
+        )
+        
+        rejected_output.coalesce(1).write.mode("overwrite") \
+            .option("header", "true") \
+            .csv(f"{output_path}/rejected_orders")
+        
+        rejected_count = rejected_df.count()
+        logger.info(f"Wrote {rejected_count} rejected orders to {output_path}/rejected_orders")
+        
+        return validated_df, rejected_df
+        
+    except Exception as e:
+        logger.error(f"Error writing output files: {str(e)}")
+        raise
+
+
+def generate_summary_report(orders_df, validated_df, rejected_df, output_path):
+    """
+    Generate summary report with aggregations
+    Replicates COBOL 4000-GENERATE-SUMMARY-REPORT
+    
+    Computes and formats:
+    - Total orders processed (WS-ORDERS-READ)
+    - Orders validated (WS-ORDERS-VALIDATED)
+    - Orders rejected (WS-ORDERS-REJECTED)
+    - Total order value (WS-TOTAL-ORDER-VALUE)
+    - Total discounts (WS-TOTAL-DISCOUNT)
+    - Total tax (WS-TOTAL-TAX)
+    - Total profit (WS-TOTAL-PROFIT)
+    - Rejection breakdown by code
+    
+    Maps to COBOL SUMMARY-REPORT-FILE and WS-REPORT-LINES
+    """
+    try:
+        logger.info("Generating summary report")
+        
+        # Calculate aggregations - Replicates COBOL WS-COUNTERS and WS-ACCUMULATOR-FIELDS
+        total_orders = orders_df.count()
+        validated_count = validated_df.count()
+        rejected_count = rejected_df.count()
+        
+        # Aggregate financial totals from validated orders only
+        if validated_count > 0:
+            financial_totals = validated_df.agg(
+                spark_sum("total_amount").alias("total_order_value"),
+                spark_sum("discount_amount").alias("total_discount"),
+                spark_sum("tax_amount").alias("total_tax"),
+                spark_sum("profit_margin").alias("total_profit")
+            ).collect()[0]
+            
+            total_order_value = float(financial_totals["total_order_value"] or 0)
+            total_discount = float(financial_totals["total_discount"] or 0)
+            total_tax = float(financial_totals["total_tax"] or 0)
+            total_profit = float(financial_totals["total_profit"] or 0)
+        else:
+            total_order_value = 0.0
+            total_discount = 0.0
+            total_tax = 0.0
+            total_profit = 0.0
+        
+        # Get rejection breakdown
+        if rejected_count > 0:
+            rejection_breakdown = rejected_df.groupBy("rejection_code") \
+                .count() \
+                .orderBy("rejection_code") \
+                .collect()
+        else:
+            rejection_breakdown = []
+        
+        # Format report - Replicates COBOL WS-REPORT-LINES formatting
+        current_datetime = datetime.now()
+        report_lines = []
+        report_lines.append("=" * 80)
+        report_lines.append("ORDER PROCESSING SUMMARY REPORT".center(80))
+        report_lines.append("=" * 80)
+        report_lines.append(f"DATE: {current_datetime.strftime('%Y%m%d')}".ljust(40) + 
+                          f"TIME: {current_datetime.strftime('%H%M%S')}")
+        report_lines.append("=" * 80)
+        report_lines.append("")
+        report_lines.append("ORDER PROCESSING STATISTICS:")
+        report_lines.append("-" * 80)
+        report_lines.append(f"TOTAL ORDERS PROCESSED:        {total_orders:>10,}")
+        report_lines.append(f"ORDERS VALIDATED:              {validated_count:>10,}")
+        report_lines.append(f"ORDERS REJECTED:               {rejected_count:>10,}")
+        report_lines.append("")
+        report_lines.append("FINANCIAL SUMMARY:")
+        report_lines.append("-" * 80)
+        report_lines.append(f"TOTAL ORDER VALUE:          ${total_order_value:>15,.2f}")
+        report_lines.append(f"TOTAL DISCOUNTS:            ${total_discount:>15,.2f}")
+        report_lines.append(f"TOTAL TAX:                  ${total_tax:>15,.2f}")
+        report_lines.append(f"TOTAL PROFIT:               ${total_profit:>15,.2f}")
+        report_lines.append("")
+        
+        if rejection_breakdown:
+            report_lines.append("REJECTION BREAKDOWN:")
+            report_lines.append("-" * 80)
+            for row in rejection_breakdown:
+                code = row["rejection_code"]
+                count = row["count"]
+                # Map codes to descriptions
+                code_descriptions = {
+                    "CNF": "Customer Not Found",
+                    "IAC": "Inactive Customer",
+                    "PNF": "Product Not Found",
+                    "PIA": "Product Inactive",
+                    "IST": "Insufficient Stock",
+                    "IQT": "Invalid Quantity",
+                    "CLE": "Credit Limit Exceeded"
+                }
+                description = code_descriptions.get(code, "Unknown")
+                report_lines.append(f"{code} - {description:<40} {count:>10,}")
+            report_lines.append("")
+        
+        report_lines.append("=" * 80)
+        report_lines.append("END OF REPORT")
+        report_lines.append("=" * 80)
+        
+        # Write report to file - Replicates COBOL WRITE SUMMARY-REPORT-RECORD
+        report_path = f"{output_path}/summary_report.txt"
+        with open(report_path, 'w') as f:
+            f.write('\n'.join(report_lines))
+        
+        logger.info(f"Summary report written to {report_path}")
+        
+        # Also log key metrics
+        logger.info(f"Summary: Total={total_orders}, Valid={validated_count}, Rejected={rejected_count}, "
+                   f"Value=${total_order_value:,.2f}, Profit=${total_profit:,.2f}")
+        
+        return report_lines
+        
+    except Exception as e:
+        logger.error(f"Error generating summary report: {str(e)}")
+        raise
+
+
+# ============================================================================
+# MAIN ORCHESTRATION
+# ============================================================================
+
+def main():
+    """
+    Main ETL orchestration function
+    Replicates COBOL 0000-MAIN-PROCESS procedure
+    
+    Pipeline stages:
+    1. Initialization (1000-INITIALIZATION)
+    2. Load pricing rules (2000-LOAD-PRICING-RULES)
+    3. Process orders (3000-PROCESS-ORDERS loop)
+    4. Generate summary report (4000-GENERATE-SUMMARY-REPORT)
+    5. Termination (9000-TERMINATION)
+    """
+    import argparse
+    
+    # Parse command-line arguments
+    parser = argparse.ArgumentParser(description='Order Processing ETL - COBOL to PySpark Migration')
+    parser.add_argument('--input-path', required=True, help='Path to input data files')
+    parser.add_argument('--output-path', required=True, help='Path for output files')
+    parser.add_argument('--run-local', action='store_true', 
+                       help='Run in local mode (default: YARN for EMR)')
+    args = parser.parse_args()
+    
+    logger.info("=" * 80)
+    logger.info("STARTING ORDER PROCESSING ETL")
+    logger.info("=" * 80)
+    logger.info(f"Input path: {args.input_path}")
+    logger.info(f"Output path: {args.output_path}")
+    logger.info(f"Run mode: {'LOCAL' if args.run_local else 'YARN (EMR)'}")
+    
+    try:
+        # ====================================================================
+        # 1000-INITIALIZATION - Create SparkSession
+        # ====================================================================
+        logger.info("Initializing Spark session")
+        
+        if args.run_local:
+            spark = SparkSession.builder \
+                .appName("Order_Processing_ETL") \
+                .master("local[*]") \
+                .config("spark.sql.adaptive.enabled", "true") \
+                .config("spark.sql.adaptive.coalescePartitions.enabled", "true") \
+                .getOrCreate()
+        else:
+            # EMR/YARN configuration
+            spark = SparkSession.builder \
+                .appName("Order_Processing_ETL") \
+                .config("spark.sql.adaptive.enabled", "true") \
+                .config("spark.sql.adaptive.coalescePartitions.enabled", "true") \
+                .config("spark.sql.shuffle.partitions", "200") \
+                .getOrCreate()
+        
+        spark.sparkContext.setLogLevel("WARN")
+        logger.info("Spark session initialized successfully")
+        
+        # ====================================================================
+        # 2000-LOAD-PRICING-RULES - Load all input files
+        # ====================================================================
+        logger.info("Loading input data files")
+        
+        customers_df = load_customers(spark, args.input_path)
+        orders_df = load_orders(spark, args.input_path)
+        products_df = load_products(spark, args.input_path)
+        pricing_rules_df = load_pricing_rules(spark, args.input_path)
+        
+        logger.info("All input files loaded successfully")
+        
+        # ====================================================================
+        # 3000-PROCESS-ORDERS - Execute ETL pipeline
+        # ====================================================================
+        logger.info("Starting ETL processing pipeline")
+        
+        # 3100-VALIDATE-ORDER - Validate and enrich
+        enriched_df = validate_and_enrich_orders(orders_df, customers_df, products_df)
+        
+        # 3500-CALCULATE-ORDER-TOTALS - Apply pricing and calculate
+        calculated_df = apply_pricing_rules_and_calculate(enriched_df, pricing_rules_df)
+        
+        # 3600-CHECK-CREDIT-LIMIT - Check credit limits
+        credit_checked_df = check_credit_limit(calculated_df)
+        
+        # Determine final status and rejection reasons
+        final_df = determine_final_status(credit_checked_df)
+        
+        logger.info("ETL processing pipeline completed")
+        
+        # ====================================================================
+        # 3700/3800 - Write validated and rejected orders
+        # ====================================================================
+        validated_df, rejected_df = write_outputs(final_df, args.output_path)
+        
+        # ====================================================================
+        # 4000-GENERATE-SUMMARY-REPORT
+        # ====================================================================
+        generate_summary_report(orders_df, validated_df, rejected_df, args.output_path)
+        
+        # ====================================================================
+        # 9000-TERMINATION
+        # ====================================================================
+        logger.info("=" * 80)
+        logger.info("ORDER PROCESSING ETL COMPLETED SUCCESSFULLY")
+        logger.info("=" * 80)
+        
+        spark.stop()
+        return 0
+        
+    except Exception as e:
+        logger.error("=" * 80)
+        logger.error("FATAL ERROR IN ETL PROCESSING")
+        logger.error("=" * 80)
+        logger.error(f"Error: {str(e)}", exc_info=True)
+        
+        try:
+            spark.stop()
+        except:
+            pass
+        
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
