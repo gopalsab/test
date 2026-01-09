@@ -9,15 +9,23 @@ Criterion 10: Parquet output format support
 Criterion 11: Comprehensive error handling
 Criterion 12: Performance metrics tracking
 
-Usage:
-    # Run with all production features enabled
-    python3 run_production_mode.py
+AWS S3 Integration:
+- Supports S3 URIs for input and output paths (s3a://bucket-name/path)
+- Compatible with both local filesystem and cloud storage
+- Optimized for EMR cluster deployment on AWS
 
-    # Run with specific output format
-    python3 run_production_mode.py --format parquet
+Usage:
+    # Run with local paths
+    python3 run_production_mode.py --input-path ./data --output-path ./output
+
+    # Run with S3 paths
+    python3 run_production_mode.py --input-path s3a://my-bucket/input --output-path s3a://my-bucket/output
+
+    # Run with S3 and Parquet format
+    python3 run_production_mode.py --input-path s3a://my-bucket/input --output-path s3a://my-bucket/output --format parquet
 
     # Run with EMR optimizations (requires cluster deployment)
-    python3 run_production_mode.py --emr-optimized
+    python3 run_production_mode.py --input-path s3a://my-bucket/input --output-path s3a://my-bucket/output --emr-optimized
 
 Author: Migration Team
 Date: 2026-01-09
@@ -34,24 +42,39 @@ from order_processing_etl import main_process
 
 
 def parse_arguments():
-    """Parse command-line arguments."""
+    """
+    Parse command-line arguments.
+    
+    Supports both local filesystem paths and S3 URIs for input/output paths.
+    """
     parser = argparse.ArgumentParser(
-        description='COBOL Order Processing ETL - Production Mode',
-        formatter_class=argparse.RawDescriptionHelpFormatter
+        description='COBOL Order Processing ETL - Production Mode (with S3 support)',
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog='''
+Examples:
+  # Local filesystem paths
+  python3 run_production_mode.py --input-path ./data --output-path ./output
+
+  # S3 paths
+  python3 run_production_mode.py --input-path s3a://my-bucket/input-data --output-path s3a://my-bucket/output
+
+  # S3 with Parquet format and EMR optimization
+  python3 run_production_mode.py --input-path s3a://my-bucket/input --output-path s3a://my-bucket/output --format parquet --emr-optimized
+        '''
     )
     
     parser.add_argument(
         '--input-path',
         type=str,
         default='.',
-        help='Path to input files directory (default: current directory)'
+        help='Path to input files directory. Supports local paths (e.g., ./data) or S3 URIs (e.g., s3a://my-bucket/input-data)'
     )
     
     parser.add_argument(
         '--output-path',
         type=str,
         default='output',
-        help='Path to output files directory (default: output/)'
+        help='Path to output files directory. Supports local paths (e.g., ./output) or S3 URIs (e.g., s3a://my-bucket/output)'
     )
     
     parser.add_argument(
@@ -79,20 +102,33 @@ def parse_arguments():
 
 
 def main():
-    """Main entry point with production features."""
+    """
+    Main entry point with production features.
+    
+    Supports both local filesystem paths and S3 URIs for input/output operations.
+    """
     print("\n" + "=" * 80)
     print(" " * 15 + "COBOL ORDER PROCESSING ETL - PRODUCTION MODE")
     print(" " * 10 + "Enhanced with Exit Criteria 9, 10, 11, and 12")
+    print(" " * 20 + "AWS S3 Storage Support Enabled")
     print("=" * 80 + "\n")
     
     # Parse command-line arguments
     args = parse_arguments()
     
+    # Detect S3 usage
+    is_s3_input = args.input_path.startswith("s3://") or args.input_path.startswith("s3a://") or args.input_path.startswith("s3n://")
+    is_s3_output = args.output_path.startswith("s3://") or args.output_path.startswith("s3a://") or args.output_path.startswith("s3n://")
+    
     # Display configuration
     print("CONFIGURATION:")
     print("-" * 80)
     print(f"Input Path:           {args.input_path}")
+    if is_s3_input:
+        print("                      → Using S3 storage for input data")
     print(f"Output Path:          {args.output_path}")
+    if is_s3_output:
+        print("                      → Using S3 storage for output data")
     print(f"Output Format:        {args.format.upper()} (Criterion 10)")
     print(f"EMR Optimized:        {'YES' if args.emr_optimized else 'NO'} (Criterion 9)")
     print(f"Performance Tracking: {'YES' if args.performance_tracking else 'NO'} (Criterion 12)")
@@ -102,6 +138,8 @@ def main():
     print("✓ Criterion 10: Parquet output format with Snappy compression supported")
     print("✓ Criterion 11: Comprehensive exception handling (AnalysisException, ParseException, etc.)")
     print("✓ Criterion 12: Performance metrics tracking and throughput calculation")
+    if is_s3_input or is_s3_output:
+        print("✓ S3 Integration: Configured for cloud-native data processing on AWS")
     print("=" * 80 + "\n")
     
     # Execute ETL process with production features
@@ -122,6 +160,8 @@ def main():
         print(f"✓ Criterion 10: Output written in {args.format.upper()} format")
         print("✓ Criterion 11: Comprehensive error handling active")
         print("✓ Criterion 12: Performance metrics " + ("collected" if args.performance_tracking else "available"))
+        if is_s3_input or is_s3_output:
+            print("✓ S3 Integration: Data successfully processed using S3 storage")
         print("=" * 80 + "\n")
         
         sys.exit(0)
