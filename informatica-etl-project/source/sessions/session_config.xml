@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- =====================================================
+     Session Configurations
+     Purpose: Reusable session configurations
+     ===================================================== -->
+<POWERMART CREATION_DATE="02/01/2026 10:00:00" REPOSITORY_VERSION="12.5">
+    <REPOSITORY NAME="REPO_DW" VERSION="185" CODEPAGE="UTF-8">
+        <FOLDER NAME="ETL_CUSTOMER_ANALYTICS" GROUP="" OWNER="INFA_ADMIN">
+            
+            <!-- Default Session Configuration -->
+            <CONFIG NAME="default_session_config" 
+                    DESCRIPTION="Default session configuration for all ETL jobs"
+                    TYPE="Session Config">
+                
+                <!-- General Properties -->
+                <ATTRIBUTE NAME="Tracing Level" VALUE="Normal"/>
+                <ATTRIBUTE NAME="Save session log by" VALUE="Session runs"/>
+                <ATTRIBUTE NAME="Save session log for these runs" VALUE="10"/>
+                <ATTRIBUTE NAME="Stop on errors" VALUE="0"/>
+                <ATTRIBUTE NAME="Override tracing" VALUE="None"/>
+                
+                <!-- Performance -->
+                <ATTRIBUTE NAME="DTM buffer size" VALUE="Auto"/>
+                <ATTRIBUTE NAME="Collect performance data" VALUE="Yes"/>
+                <ATTRIBUTE NAME="Write backward compatible session log file" VALUE="No"/>
+                
+                <!-- Source Properties -->
+                <ATTRIBUTE NAME="Source pre-load command" VALUE=""/>
+                <ATTRIBUTE NAME="Source post-load command" VALUE=""/>
+                <ATTRIBUTE NAME="Source successful rows file directory" VALUE="$PMSuccessRowsDir"/>
+                <ATTRIBUTE NAME="Source failed rows file directory" VALUE="$PMBadFileDir"/>
+                
+                <!-- Target Properties -->
+                <ATTRIBUTE NAME="Target pre-load command" VALUE=""/>
+                <ATTRIBUTE NAME="Target post-load command" VALUE=""/>
+                <ATTRIBUTE NAME="Target load type" VALUE="Normal"/>
+                <ATTRIBUTE NAME="Target load ordering" VALUE="None"/>
+                <ATTRIBUTE NAME="Truncate target table" VALUE="No"/>
+                <ATTRIBUTE NAME="Bulk mode" VALUE="No"/>
+                
+                <!-- Connection Information -->
+                <CONNECTION NAME="ORA_SOURCE" TYPE="Oracle">
+                    <ATTRIBUTE NAME="Connection Name" VALUE="ORA_SOURCE"/>
+                    <ATTRIBUTE NAME="User Name" VALUE="$DBUser_Source"/>
+                    <ATTRIBUTE NAME="Password" VALUE="$DBPassword_Source"/>
+                    <ATTRIBUTE NAME="Connect String" VALUE="$DBConnectString_Source"/>
+                    <ATTRIBUTE NAME="Code Page" VALUE="UTF-8"/>
+                </CONNECTION>
+                
+                <CONNECTION NAME="ORA_TARGET" TYPE="Oracle">
+                    <ATTRIBUTE NAME="Connection Name" VALUE="ORA_TARGET"/>
+                    <ATTRIBUTE NAME="User Name" VALUE="$DBUser_Target"/>
+                    <ATTRIBUTE NAME="Password" VALUE="$DBPassword_Target"/>
+                    <ATTRIBUTE NAME="Connect String" VALUE="$DBConnectString_Target"/>
+                    <ATTRIBUTE NAME="Code Page" VALUE="UTF-8"/>
+                </CONNECTION>
+                
+            </CONFIG>
+            
+            <!-- High Performance Session Configuration -->
+            <CONFIG NAME="high_performance_config" 
+                    DESCRIPTION="High performance configuration for large data volumes"
+                    TYPE="Session Config">
+                
+                <!-- General Properties -->
+                <ATTRIBUTE NAME="Tracing Level" VALUE="Terse"/>
+                <ATTRIBUTE NAME="Save session log by" VALUE="Session runs"/>
+                <ATTRIBUTE NAME="Save session log for these runs" VALUE="5"/>
+                <ATTRIBUTE NAME="Stop on errors" VALUE="0"/>
+                
+                <!-- Performance Tuning -->
+                <ATTRIBUTE NAME="DTM buffer size" VALUE="12000000"/>
+                <ATTRIBUTE NAME="Collect performance data" VALUE="Yes"/>
+                <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                <ATTRIBUTE NAME="Commit Interval" VALUE="50000"/>
+                
+                <!-- Partitioning -->
+                <ATTRIBUTE NAME="Enable partitioning" VALUE="Yes"/>
+                <ATTRIBUTE NAME="Number of partitions" VALUE="4"/>
+                <ATTRIBUTE NAME="Partition type" VALUE="Pass-through"/>
+                
+                <!-- Target Properties -->
+                <ATTRIBUTE NAME="Target load type" VALUE="Bulk"/>
+                <ATTRIBUTE NAME="Bulk mode" VALUE="Yes"/>
+                <ATTRIBUTE NAME="Enable constraint based loading" VALUE="No"/>
+                
+            </CONFIG>
+            
+            <!-- Data Quality Session Configuration -->
+            <CONFIG NAME="data_quality_config" 
+                    DESCRIPTION="Configuration for data quality sessions"
+                    TYPE="Session Config">
+                
+                <!-- General Properties -->
+                <ATTRIBUTE NAME="Tracing Level" VALUE="Verbose"/>
+                <ATTRIBUTE NAME="Save session log by" VALUE="Session runs"/>
+                <ATTRIBUTE NAME="Save session log for these runs" VALUE="30"/>
+                <ATTRIBUTE NAME="Stop on errors" VALUE="100"/>
+                
+                <!-- Error Handling -->
+                <ATTRIBUTE NAME="On Pre-Session Command failure" VALUE="Stop"/>
+                <ATTRIBUTE NAME="On Post-Session Command failure" VALUE="Stop"/>
+                <ATTRIBUTE NAME="On Pre-SQL failure" VALUE="Stop"/>
+                <ATTRIBUTE NAME="On Post-SQL failure" VALUE="Continue"/>
+                
+                <!-- Row Error Handling -->
+                <ATTRIBUTE NAME="Error log type" VALUE="Relational database"/>
+                <ATTRIBUTE NAME="Error log table name" VALUE="ETL_ERROR_LOG"/>
+                <ATTRIBUTE NAME="Error log database connection" VALUE="ORA_TARGET"/>
+                
+            </CONFIG>
+            
+            <!-- Incremental Load Session Configuration -->
+            <CONFIG NAME="incremental_load_config" 
+                    DESCRIPTION="Configuration for incremental/delta loads"
+                    TYPE="Session Config">
+                
+                <!-- General Properties -->
+                <ATTRIBUTE NAME="Tracing Level" VALUE="Normal"/>
+                <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                
+                <!-- Update Strategy -->
+                <ATTRIBUTE NAME="Treat source rows as" VALUE="Data driven"/>
+                <ATTRIBUTE NAME="Insert" VALUE="Yes"/>
+                <ATTRIBUTE NAME="Update as Update" VALUE="Yes"/>
+                <ATTRIBUTE NAME="Update as Insert" VALUE="No"/>
+                <ATTRIBUTE NAME="Update else Insert" VALUE="No"/>
+                <ATTRIBUTE NAME="Delete" VALUE="Yes"/>
+                <ATTRIBUTE NAME="Truncate target table" VALUE="No"/>
+                
+                <!-- Performance -->
+                <ATTRIBUTE NAME="DTM buffer size" VALUE="Auto"/>
+                <ATTRIBUTE NAME="Index cache size" VALUE="Auto"/>
+                <ATTRIBUTE NAME="Data cache size" VALUE="Auto"/>
+                
+            </CONFIG>
+            
+        </FOLDER>
+    </REPOSITORY>
+</POWERMART>

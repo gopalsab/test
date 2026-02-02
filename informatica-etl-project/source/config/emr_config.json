@@ -1,0 +1,234 @@
+{
+  "description": "Amazon EMR Configuration for Customer Analytics ETL",
+  "version": "1.0",
+  "created_date": "2026-02-02",
+  "emr_cluster": {
+    "cluster_name": "customer-analytics-etl-cluster",
+    "release_label": "emr-6.15.0",
+    "applications": [
+      {
+        "Name": "Spark"
+      },
+      {
+        "Name": "Hadoop"
+      },
+      {
+        "Name": "Hive"
+      }
+    ],
+    "ec2_attributes": {
+      "KeyName": "emr-keypair",
+      "InstanceProfile": "EMR_EC2_DefaultRole",
+      "SubnetId": "subnet-xxxxx",
+      "EmrManagedMasterSecurityGroup": "sg-master",
+      "EmrManagedSlaveSecurityGroup": "sg-slave"
+    },
+    "instance_groups": [
+      {
+        "Name": "Master",
+        "InstanceRole": "MASTER",
+        "InstanceType": "m5.xlarge",
+        "InstanceCount": 1,
+        "EbsConfiguration": {
+          "EbsBlockDeviceConfigs": [
+            {
+              "VolumeSpecification": {
+                "VolumeType": "gp3",
+                "SizeInGB": 100
+              },
+              "VolumesPerInstance": 1
+            }
+          ]
+        }
+      },
+      {
+        "Name": "Core",
+        "InstanceRole": "CORE",
+        "InstanceType": "m5.xlarge",
+        "InstanceCount": 2,
+        "EbsConfiguration": {
+          "EbsBlockDeviceConfigs": [
+            {
+              "VolumeSpecification": {
+                "VolumeType": "gp3",
+                "SizeInGB": 200
+              },
+              "VolumesPerInstance": 1
+            }
+          ]
+        }
+      }
+    ],
+    "service_role": "EMR_DefaultRole",
+    "auto_scaling_role": "EMR_AutoScaling_DefaultRole",
+    "log_uri": "s3://customer-analytics-logs/emr/",
+    "visible_to_all_users": true,
+    "job_flow_role": "EMR_EC2_DefaultRole",
+    "configurations": [
+      {
+        "Classification": "spark",
+        "Properties": {
+          "maximizeResourceAllocation": "true"
+        }
+      },
+      {
+        "Classification": "spark-defaults",
+        "Properties": {
+          "spark.executor.memory": "4G",
+          "spark.executor.cores": "2",
+          "spark.driver.memory": "2G",
+          "spark.driver.cores": "1",
+          "spark.executor.instances": "5",
+          "spark.dynamicAllocation.enabled": "true",
+          "spark.dynamicAllocation.minExecutors": "2",
+          "spark.dynamicAllocation.maxExecutors": "10",
+          "spark.sql.adaptive.enabled": "true",
+          "spark.sql.adaptive.coalescePartitions.enabled": "true",
+          "spark.sql.shuffle.partitions": "200",
+          "spark.serializer": "org.apache.spark.serializer.KryoSerializer",
+          "spark.kryoserializer.buffer.max": "512m",
+          "spark.sql.parquet.compression.codec": "snappy",
+          "spark.hadoop.fs.s3a.impl": "org.apache.hadoop.fs.s3a.S3AFileSystem",
+          "spark.hadoop.fs.s3a.aws.credentials.provider": "com.amazonaws.auth.DefaultAWSCredentialsProviderChain",
+          "spark.hadoop.fs.s3a.block.size": "134217728",
+          "spark.hadoop.fs.s3a.connection.maximum": "100",
+          "spark.hadoop.fs.s3a.fast.upload": "true",
+          "spark.hadoop.fs.s3a.multipart.size": "104857600",
+          "spark.hadoop.fs.s3a.connection.ssl.enabled": "true",
+          "spark.hadoop.fs.s3a.path.style.access": "false"
+        }
+      },
+      {
+        "Classification": "spark-env",
+        "Configurations": [
+          {
+            "Classification": "export",
+            "Properties": {
+              "PYSPARK_PYTHON": "/usr/bin/python3"
+            }
+          }
+        ]
+      },
+      {
+        "Classification": "yarn-site",
+        "Properties": {
+          "yarn.nodemanager.vmem-check-enabled": "false",
+          "yarn.nodemanager.pmem-check-enabled": "false"
+        }
+      }
+    ],
+    "tags": [
+      {
+        "Key": "Project",
+        "Value": "CustomerAnalytics"
+      },
+      {
+        "Key": "Environment",
+        "Value": "Production"
+      },
+      {
+        "Key": "ManagedBy",
+        "Value": "ETL"
+      }
+    ]
+  },
+  "spark_submit_options": {
+    "master": "yarn",
+    "deploy_mode": "cluster",
+    "executor_memory": "4G",
+    "driver_memory": "2G",
+    "num_executors": "5",
+    "executor_cores": "2",
+    "driver_cores": "1",
+    "conf": {
+      "spark.sql.adaptive.enabled": "true",
+      "spark.sql.adaptive.coalescePartitions.enabled": "true",
+      "spark.dynamicAllocation.enabled": "true",
+      "spark.shuffle.service.enabled": "true",
+      "spark.sql.shuffle.partitions": "200",
+      "spark.serializer": "org.apache.spark.serializer.KryoSerializer"
+    },
+    "py_files": [],
+    "files": [
+      "config/schema_mappings.json",
+      "config/emr_config.json"
+    ]
+  },
+  "s3_configuration": {
+    "script_bucket": "customer-analytics-scripts",
+    "script_prefix": "pyspark_jobs/",
+    "data_bucket": "customer-analytics-data",
+    "input_prefix": "staging/",
+    "output_prefix": "warehouse/",
+    "logs_bucket": "customer-analytics-logs",
+    "logs_prefix": "job-logs/",
+    "temp_bucket": "customer-analytics-temp",
+    "checkpoint_prefix": "checkpoints/"
+  },
+  "job_parameters": {
+    "default_start_date": "2026-02-01",
+    "default_end_date": "2026-02-02",
+    "error_threshold": 5.0,
+    "batch_size": 1000,
+    "commit_frequency": 5000,
+    "max_retries": 3,
+    "retry_delay_seconds": 60
+  },
+  "monitoring": {
+    "cloudwatch_log_group": "/aws/emr/customer-analytics-etl",
+    "metrics_namespace": "CustomerAnalytics/ETL",
+    "enable_spark_ui": true,
+    "spark_history_server": true
+  },
+  "step_configuration": {
+    "action_on_failure": "CONTINUE",
+    "step_name": "Customer Analytics ETL Job",
+    "hadoop_jar_step": {
+      "Jar": "command-runner.jar",
+      "Args": [
+        "spark-submit",
+        "--deploy-mode",
+        "cluster",
+        "--master",
+        "yarn",
+        "--executor-memory",
+        "4G",
+        "--driver-memory",
+        "2G",
+        "--num-executors",
+        "5",
+        "--executor-cores",
+        "2",
+        "--conf",
+        "spark.sql.adaptive.enabled=true",
+        "--conf",
+        "spark.dynamicAllocation.enabled=true",
+        "--files",
+        "s3://customer-analytics-scripts/config/schema_mappings.json,s3://customer-analytics-scripts/config/emr_config.json",
+        "s3://customer-analytics-scripts/pyspark_jobs/customer_analytics_etl.py",
+        "--start-date",
+        "2026-02-01",
+        "--end-date",
+        "2026-02-02",
+        "--error-threshold",
+        "5.0",
+        "--s3-input-path",
+        "s3://customer-analytics-data/staging/",
+        "--s3-output-path",
+        "s3://customer-analytics-data/warehouse/",
+        "--schema-mapping",
+        "schema_mappings.json",
+        "--emr-config",
+        "emr_config.json"
+      ]
+    }
+  },
+  "notes": [
+    "Update ec2_attributes.SubnetId with your VPC subnet",
+    "Update ec2_attributes.KeyName with your EC2 key pair name",
+    "Update security groups with your EMR security groups",
+    "Ensure EMR service roles have appropriate S3 and CloudWatch permissions",
+    "Update S3 bucket names to match your environment",
+    "Adjust instance types and counts based on data volume and performance requirements"
+  ]
+}

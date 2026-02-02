@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- =====================================================
+     Reusable Transformations
+     Purpose: Common transformations used across mappings
+     ===================================================== -->
+<POWERMART CREATION_DATE="02/01/2026 10:00:00" REPOSITORY_VERSION="12.5">
+    <REPOSITORY NAME="REPO_DW" VERSION="185" CODEPAGE="UTF-8">
+        <FOLDER NAME="ETL_CUSTOMER_ANALYTICS" GROUP="" OWNER="INFA_ADMIN">
+            
+            <!-- Reusable Expression: Standard Date Calculations -->
+            <TRANSFORMATION NAME="EXP_DATE_CALCULATIONS" 
+                           TYPE="Expression" 
+                           DESCRIPTION="Standard date calculations and formatting"
+                           ISREUSABLE="YES">
+                
+                <TRANSFORMFIELD DATATYPE="date" NAME="INPUT_DATE" 
+                               PORTTYPE="INPUT"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="DATE_KEY" 
+                               PORTTYPE="OUTPUT" PRECISION="8" SCALE="0"
+                               EXPRESSION="TO_NUMBER(TO_CHAR(INPUT_DATE, 'YYYYMMDD'))"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="YEAR" 
+                               PORTTYPE="OUTPUT" PRECISION="4" SCALE="0"
+                               EXPRESSION="TO_NUMBER(TO_CHAR(INPUT_DATE, 'YYYY'))"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="MONTH" 
+                               PORTTYPE="OUTPUT" PRECISION="2" SCALE="0"
+                               EXPRESSION="TO_NUMBER(TO_CHAR(INPUT_DATE, 'MM'))"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="DAY" 
+                               PORTTYPE="OUTPUT" PRECISION="2" SCALE="0"
+                               EXPRESSION="TO_NUMBER(TO_CHAR(INPUT_DATE, 'DD'))"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="QUARTER" 
+                               PORTTYPE="OUTPUT" PRECISION="1" SCALE="0"
+                               EXPRESSION="TO_NUMBER(TO_CHAR(INPUT_DATE, 'Q'))"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="MONTH_NAME" 
+                               PORTTYPE="OUTPUT" PRECISION="10" SCALE="0"
+                               EXPRESSION="TO_CHAR(INPUT_DATE, 'Month')"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="DAY_NAME" 
+                               PORTTYPE="OUTPUT" PRECISION="10" SCALE="0"
+                               EXPRESSION="TO_CHAR(INPUT_DATE, 'Day')"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="WEEK_OF_YEAR" 
+                               PORTTYPE="OUTPUT" PRECISION="2" SCALE="0"
+                               EXPRESSION="TO_NUMBER(TO_CHAR(INPUT_DATE, 'WW'))"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="IS_WEEKEND" 
+                               PORTTYPE="OUTPUT" PRECISION="1" SCALE="0"
+                               EXPRESSION="IIF(TO_CHAR(INPUT_DATE, 'D') IN ('1', '7'), 'Y', 'N')"/>
+                
+            </TRANSFORMATION>
+            
+            <!-- Reusable Expression: Standard Audit Columns -->
+            <TRANSFORMATION NAME="EXP_AUDIT_COLUMNS" 
+                           TYPE="Expression" 
+                           DESCRIPTION="Standard audit column population"
+                           ISREUSABLE="YES">
+                
+                <TRANSFORMFIELD DATATYPE="date" NAME="CREATED_DATE" 
+                               PORTTYPE="OUTPUT"
+                               EXPRESSION="SYSDATE"/>
+                
+                <TRANSFORMFIELD DATATYPE="date" NAME="UPDATED_DATE" 
+                               PORTTYPE="OUTPUT"
+                               EXPRESSION="SYSDATE"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="CREATED_BY" 
+                               PORTTYPE="OUTPUT" PRECISION="50" SCALE="0"
+                               EXPRESSION="'INFORMATICA_ETL'"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="UPDATED_BY" 
+                               PORTTYPE="OUTPUT" PRECISION="50" SCALE="0"
+                               EXPRESSION="'INFORMATICA_ETL'"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="RECORD_VERSION" 
+                               PORTTYPE="OUTPUT" PRECISION="10" SCALE="0"
+                               EXPRESSION="1"/>
+                
+            </TRANSFORMATION>
+            
+            <!-- Reusable Expression: Data Cleansing -->
+            <TRANSFORMATION NAME="EXP_DATA_CLEANSING" 
+                           TYPE="Expression" 
+                           DESCRIPTION="Common data cleansing operations"
+                           ISREUSABLE="YES">
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="INPUT_STRING" 
+                               PORTTYPE="INPUT" PRECISION="4000" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="TRIMMED_STRING" 
+                               PORTTYPE="OUTPUT" PRECISION="4000" SCALE="0"
+                               EXPRESSION="LTRIM(RTRIM(INPUT_STRING))"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="UPPER_STRING" 
+                               PORTTYPE="OUTPUT" PRECISION="4000" SCALE="0"
+                               EXPRESSION="UPPER(TRIMMED_STRING)"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="PROPER_CASE" 
+                               PORTTYPE="OUTPUT" PRECISION="4000" SCALE="0"
+                               EXPRESSION="INITCAP(TRIMMED_STRING)"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="REMOVE_SPECIAL_CHARS" 
+                               PORTTYPE="OUTPUT" PRECISION="4000" SCALE="0"
+                               EXPRESSION="REPLACECHR(0, TRIMMED_STRING, '[^A-Za-z0-9 ]', '')"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="STANDARDIZE_SPACES" 
+                               PORTTYPE="OUTPUT" PRECISION="4000" SCALE="0"
+                               EXPRESSION="REPLACECHR(0, TRIMMED_STRING, '  ', ' ')"/>
+                
+            </TRANSFORMATION>
+            
+            <!-- Reusable Lookup: Customer Dimension -->
+            <TRANSFORMATION NAME="LKP_CUSTOMER_DIM" 
+                           TYPE="Lookup Procedure" 
+                           DESCRIPTION="Lookup customer dimension key"
+                           ISREUSABLE="YES">
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="CUSTOMER_ID" 
+                               PORTTYPE="INPUT" PRECISION="10" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="CUSTOMER_KEY" 
+                               PORTTYPE="OUTPUT/RETURN" PRECISION="10" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="CUSTOMER_NAME" 
+                               PORTTYPE="OUTPUT" PRECISION="200" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="SEGMENT_CODE" 
+                               PORTTYPE="OUTPUT" PRECISION="20" SCALE="0"/>
+                
+                <TABLEATTRIBUTE NAME="Lookup Table" VALUE="dim_customers"/>
+                <TABLEATTRIBUTE NAME="Lookup Condition" 
+                               VALUE="customer_id = :LKP.customer_id AND current_flag = 'Y'"/>
+                <TABLEATTRIBUTE NAME="Lookup Policy" VALUE="Use First Value"/>
+                <TABLEATTRIBUTE NAME="Lookup Cache" VALUE="Persistent"/>
+                <TABLEATTRIBUTE NAME="Cache File Name Prefix" VALUE="LKP_CUSTOMER_DIM"/>
+                
+                <TABLEATTRIBUTE NAME="Sql Override" VALUE="
+                    SELECT 
+                        customer_key,
+                        customer_id,
+                        first_name || ' ' || last_name as customer_name,
+                        segment_code
+                    FROM dim_customers
+                    WHERE current_flag = 'Y'
+                "/>
+                
+            </TRANSFORMATION>
+            
+            <!-- Reusable Lookup: Product Dimension -->
+            <TRANSFORMATION NAME="LKP_PRODUCT_DIM" 
+                           TYPE="Lookup Procedure" 
+                           DESCRIPTION="Lookup product dimension key"
+                           ISREUSABLE="YES">
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="PRODUCT_ID" 
+                               PORTTYPE="INPUT" PRECISION="10" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="PRODUCT_KEY" 
+                               PORTTYPE="OUTPUT/RETURN" PRECISION="10" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="PRODUCT_NAME" 
+                               PORTTYPE="OUTPUT" PRECISION="200" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="UNIT_COST" 
+                               PORTTYPE="OUTPUT" PRECISION="15" SCALE="2"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="UNIT_PRICE" 
+                               PORTTYPE="OUTPUT" PRECISION="15" SCALE="2"/>
+                
+                <TABLEATTRIBUTE NAME="Lookup Table" VALUE="dim_products"/>
+                <TABLEATTRIBUTE NAME="Lookup Condition" 
+                               VALUE="product_id = :LKP.product_id AND current_flag = 'Y'"/>
+                <TABLEATTRIBUTE NAME="Lookup Policy" VALUE="Use First Value"/>
+                <TABLEATTRIBUTE NAME="Lookup Cache" VALUE="Persistent"/>
+                <TABLEATTRIBUTE NAME="Cache File Name Prefix" VALUE="LKP_PRODUCT_DIM"/>
+                
+            </TRANSFORMATION>
+            
+            <!-- Reusable Lookup: Date Dimension -->
+            <TRANSFORMATION NAME="LKP_DATE_DIM" 
+                           TYPE="Lookup Procedure" 
+                           DESCRIPTION="Lookup date dimension key"
+                           ISREUSABLE="YES">
+                
+                <TRANSFORMFIELD DATATYPE="date" NAME="FULL_DATE" 
+                               PORTTYPE="INPUT"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="DATE_KEY" 
+                               PORTTYPE="OUTPUT/RETURN" PRECISION="8" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="YEAR" 
+                               PORTTYPE="OUTPUT" PRECISION="4" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="QUARTER" 
+                               PORTTYPE="OUTPUT" PRECISION="1" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="MONTH" 
+                               PORTTYPE="OUTPUT" PRECISION="2" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="IS_WEEKEND" 
+                               PORTTYPE="OUTPUT" PRECISION="1" SCALE="0"/>
+                
+                <TABLEATTRIBUTE NAME="Lookup Table" VALUE="dim_date"/>
+                <TABLEATTRIBUTE NAME="Lookup Condition" 
+                               VALUE="full_date = TRUNC(:LKP.FULL_DATE)"/>
+                <TABLEATTRIBUTE NAME="Lookup Policy" VALUE="Use First Value"/>
+                <TABLEATTRIBUTE NAME="Lookup Cache" VALUE="Static"/>
+                
+            </TRANSFORMATION>
+            
+            <!-- Reusable Router: Data Quality Router -->
+            <TRANSFORMATION NAME="RTR_DATA_QUALITY" 
+                           TYPE="Router" 
+                           DESCRIPTION="Route records based on data quality"
+                           ISREUSABLE="YES">
+                
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="EMAIL" 
+                               PORTTYPE="INPUT" PRECISION="200" SCALE="0"/>
+                <TRANSFORMFIELD DATATYPE="varchar2" NAME="PHONE" 
+                               PORTTYPE="INPUT" PRECISION="50" SCALE="0"/>
+                <TRANSFORMFIELD DATATYPE="date" NAME="BIRTH_DATE" 
+                               PORTTYPE="INPUT"/>
+                
+                <GROUP NAME="VALID_RECORDS" 
+                       DESCRIPTION="Records passing all quality checks"
+                       EXPRESSION="
+                           NOT ISNULL(EMAIL) AND 
+                           REG_MATCH(EMAIL, '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}$') AND
+                           NOT ISNULL(PHONE) AND
+                           NOT ISNULL(BIRTH_DATE) AND
+                           BIRTH_DATE &lt; SYSDATE AND
+                           BIRTH_DATE &gt; TO_DATE('1900-01-01', 'YYYY-MM-DD')
+                       "/>
+                
+                <GROUP NAME="INVALID_EMAIL" 
+                       DESCRIPTION="Records with invalid email"
+                       EXPRESSION="
+                           ISNULL(EMAIL) OR 
+                           NOT REG_MATCH(EMAIL, '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}$')
+                       "/>
+                
+                <GROUP NAME="INVALID_PHONE" 
+                       DESCRIPTION="Records with invalid phone"
+                       EXPRESSION="ISNULL(PHONE)"/>
+                
+                <GROUP NAME="INVALID_DATE" 
+                       DESCRIPTION="Records with invalid birth date"
+                       EXPRESSION="
+                           ISNULL(BIRTH_DATE) OR
+                           BIRTH_DATE &gt;= SYSDATE OR
+                           BIRTH_DATE &lt;= TO_DATE('1900-01-01', 'YYYY-MM-DD')
+                       "/>
+                
+                <GROUP NAME="DEFAULT" 
+                       DESCRIPTION="All other records"/>
+                
+            </TRANSFORMATION>
+            
+            <!-- Reusable Aggregator: Order Totals -->
+            <TRANSFORMATION NAME="AGG_ORDER_TOTALS" 
+                           TYPE="Aggregator" 
+                           DESCRIPTION="Calculate order-level totals"
+                           ISREUSABLE="YES">
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="ORDER_ID" 
+                               PORTTYPE="INPUT/OUTPUT" PRECISION="15" SCALE="0"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="LINE_AMOUNT" 
+                               PORTTYPE="INPUT" PRECISION="15" SCALE="2"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="DISCOUNT_AMOUNT" 
+                               PORTTYPE="INPUT" PRECISION="15" SCALE="2"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="TAX_AMOUNT" 
+                               PORTTYPE="INPUT" PRECISION="15" SCALE="2"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="TOTAL_LINE_AMOUNT" 
+                               PORTTYPE="OUTPUT" PRECISION="15" SCALE="2"
+                               EXPRESSION="SUM(LINE_AMOUNT)"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="TOTAL_DISCOUNT" 
+                               PORTTYPE="OUTPUT" PRECISION="15" SCALE="2"
+                               EXPRESSION="SUM(DISCOUNT_AMOUNT)"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="TOTAL_TAX" 
+                               PORTTYPE="OUTPUT" PRECISION="15" SCALE="2"
+                               EXPRESSION="SUM(TAX_AMOUNT)"/>
+                
+                <TRANSFORMFIELD DATATYPE="number" NAME="ITEM_COUNT" 
+                               PORTTYPE="OUTPUT" PRECISION="10" SCALE="0"
+                               EXPRESSION="COUNT(*)"/>
+                
+                <TABLEATTRIBUTE NAME="Group By" VALUE="ORDER_ID"/>
+                <TABLEATTRIBUTE NAME="Sorted Input" VALUE="NO"/>
+                <TABLEATTRIBUTE NAME="Aggregator Cache Size" VALUE="Auto"/>
+                
+            </TRANSFORMATION>
+            
+        </FOLDER>
+    </REPOSITORY>
+</POWERMART>

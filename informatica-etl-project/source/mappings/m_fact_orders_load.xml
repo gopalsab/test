@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- =====================================================
+     Mapping: m_fact_orders_load
+     Purpose: Load fact_orders from staging with lookups
+     ===================================================== -->
+<POWERMART CREATION_DATE="02/01/2026 10:00:00" REPOSITORY_VERSION="12.5">
+    <REPOSITORY NAME="REPO_DW" VERSION="185" CODEPAGE="UTF-8">
+        <FOLDER NAME="ETL_CUSTOMER_ANALYTICS" GROUP="" OWNER="INFA_ADMIN">
+            
+            <MAPPING NAME="m_fact_orders_load" DESCRIPTION="Load Fact Orders Table" ISVALID="YES">
+                
+                <!-- Source Qualifier -->
+                <SOURCE BUSINESSNAME="" DATABASETYPE="Oracle" DBDNAME="ORA_SOURCE" 
+                        NAME="SQ_STG_ORDERS" OBJECTTYPE="Source Qualifier" VERSIONNUMBER="1">
+                    <SOURCEFIELD DATATYPE="number" FIELDNUMBER="1" NAME="ORDER_ID" 
+                                 PRECISION="15" SCALE="0"/>
+                    <SOURCEFIELD DATATYPE="number" FIELDNUMBER="2" NAME="CUSTOMER_ID" 
+                                 PRECISION="10" SCALE="0"/>
+                    <SOURCEFIELD DATATYPE="date" FIELDNUMBER="3" NAME="ORDER_DATE"/>
+                    <SOURCEFIELD DATATYPE="number" FIELDNUMBER="4" NAME="ORDER_AMOUNT" 
+                                 PRECISION="15" SCALE="2"/>
+                    <SOURCEFIELD DATATYPE="varchar2" FIELDNUMBER="5" NAME="STATUS" 
+                                 PRECISION="20" SCALE="0"/>
+                    <SOURCEFIELD DATATYPE="varchar2" FIELDNUMBER="6" NAME="PAYMENT_METHOD" 
+                                 PRECISION="50" SCALE="0"/>
+                    <SOURCEFIELD DATATYPE="varchar2" FIELDNUMBER="7" NAME="RETURN_FLAG" 
+                                 PRECISION="1" SCALE="0"/>
+                    <SOURCEFIELD DATATYPE="number" FIELDNUMBER="8" NAME="BATCH_ID" 
+                                 PRECISION="10" SCALE="0"/>
+                    
+                    <TABLEATTRIBUTE NAME="Sql Query" VALUE="SELECT 
+                        o.order_id,
+                        o.customer_id,
+                        o.order_date,
+                        o.order_amount,
+                        o.status,
+                        o.payment_method,
+                        o.return_flag,
+                        o.batch_id
+                    FROM stg_orders o
+                    WHERE o.batch_id = $$BATCH_ID
+                    AND o.status = 'COMPLETED'"/>
+                </SOURCE>
+                
+                <!-- Lookup: Customer Dimension -->
+                <TRANSFORMATION NAME="LKP_CUSTOMER_KEY" TYPE="Lookup" 
+                                DESCRIPTION="Lookup customer surrogate key">
+                    <TRANSFORMFIELD DATATYPE="number" NAME="CUSTOMER_KEY" 
+                                   PORTTYPE="OUTPUT" PRECISION="10" SCALE="0"/>
+                    <TRANSFORMFIELD DATATYPE="number" NAME="CUSTOMER_ID" 
+                                   PORTTYPE="INPUT" PRECISION="10" SCALE="0"/>
+                    
+                    <TABLEATTRIBUTE NAME="Lookup Table" VALUE="dim_customers"/>
+                    <TABLEATTRIBUTE NAME="Sql Override" VALUE="SELECT 
+                        customer_key,
+                        customer_id
+                    FROM dim_customers
+                    WHERE current_flag = 'Y'"/>
+                    <TABLEATTRIBUTE NAME="Lookup Condition" 
+                                   VALUE="customer_id = :LKP.customer_id"/>
+                    <TABLEATTRIBUTE NAME="Lookup Policy" VALUE="Use First Value"/>
+                </TRANSFORMATION>
+                
+                <!-- Lookup: Date Dimension -->
+                <TRANSFORMATION NAME="LKP_DATE_KEY" TYPE="Lookup" 
+                                DESCRIPTION="Lookup date surrogate key">
+                    <TRANSFORMFIELD DATATYPE="number" NAME="DATE_KEY" 
+                                   PORTTYPE="OUTPUT" PRECISION="8" SCALE="0"/>
+                    <TRANSFORMFIELD DATATYPE="date" NAME="ORDER_DATE" 
+                                   PORTTYPE="INPUT"/>
+                    
+                    <TABLEATTRIBUTE NAME="Lookup Table" VALUE="dim_date"/>
+                    <TABLEATTRIBUTE NAME="Sql Override" VALUE="SELECT 
+                        date_key,
+                        full_date
+                    FROM dim_date"/>
+                    <TABLEATTRIBUTE NAME="Lookup Condition" 
+                                   VALUE="full_date = TRUNC(:LKP.ORDER_DATE)"/>
+                    <TABLEATTRIBUTE NAME="Lookup Policy" VALUE="Use First Value"/>
+                </TRANSFORMATION>
+                
+                <!-- Aggregator: Calculate Order Totals -->
+                <TRANSFORMATION NAME="AGG_ORDER_TOTALS" TYPE="Aggregator" 
+                                DESCRIPTION="Calculate order-level aggregates">
+                    <TRANSFORMFIELD DATATYPE="number" NAME="ORDER_ID" 
+                                   PORTTYPE="INPUT/OUTPUT" PRECISION="15" SCALE="0"/>
+                    <TRANSFORMFIELD DATATYPE="number" NAME="DISCOUNT_AMOUNT" 
+                                   PORTTYPE="OUTPUT" PRECISION="15" SCALE="2"
+                                   EXPRESSION="SUM(DISCOUNT_AMOUNT)"/>
+                    <TRANSFORMFIELD DATATYPE="number" NAME="TAX_AMOUNT" 
+                                   PORTTYPE="OUTPUT" PRECISION="15" SCALE="2"
+                                   EXPRESSION="SUM(TAX_AMOUNT)"/>
+                    <TRANSFORMFIELD DATATYPE="number" NAME="ITEM_COUNT" 
+                                   PORTTYPE="OUTPUT" PRECISION="10" SCALE="0"
+                                   EXPRESSION="COUNT(*)"/>
+                    
+                    <TABLEATTRIBUTE NAME="Group By" VALUE="ORDER_ID"/>
+                    <TABLEATTRIBUTE NAME="Sorted Input" VALUE="NO"/>
+                </TRANSFORMATION>
+                
+                <!-- Expression: Calculate Derived Fields -->
+                <TRANSFORMATION NAME="EXP_CALCULATE_TOTALS" TYPE="Expression" 
+                                DESCRIPTION="Calculate total amounts and shipping">
+                    <TRANSFORMFIELD DATATYPE="number" DEFAULTVALUE="" 
+                                   EXPRESSION="ORDER_AMOUNT * 0.1" 
+                                   NAME="SHIPPING_AMOUNT" PORTTYPE="OUTPUT" 
+                                   PRECISION="15" SCALE="2"/>
+                    <TRANSFORMFIELD DATATYPE="number" DEFAULTVALUE="" 
+                                   EXPRESSION="ORDER_AMOUNT + TAX_AMOUNT + SHIPPING_AMOUNT" 
+                                   NAME="TOTAL_AMOUNT" PORTTYPE="OUTPUT" 
+                                   PRECISION="15" SCALE="2"/>
+                </TRANSFORMATION>
+                
+                <!-- Sequence Generator -->
+                <TRANSFORMATION NAME="SEQ_ORDER_KEY" TYPE="Sequence Generator" 
+                                DESCRIPTION="Generate order surrogate keys">
+                    <TRANSFORMFIELD DATATYPE="number" NAME="NEXTVAL" 
+                                   PORTTYPE="OUTPUT" PRECISION="15" SCALE="0"/>
+                    <TABLEATTRIBUTE NAME="Start Value" VALUE="1"/>
+                    <TABLEATTRIBUTE NAME="Increment By" VALUE="1"/>
+                    <TABLEATTRIBUTE NAME="Current Value" VALUE="0"/>
+                    <TABLEATTRIBUTE NAME="Cycle" VALUE="NO"/>
+                </TRANSFORMATION>
+                
+                <!-- Filter: Remove Invalid Records -->
+                <TRANSFORMATION NAME="FIL_VALID_ORDERS" TYPE="Filter" 
+                                DESCRIPTION="Filter out orders with missing keys">
+                    <TRANSFORMFIELD DATATYPE="number" NAME="CUSTOMER_KEY" 
+                                   PORTTYPE="INPUT"/>
+                    <TRANSFORMFIELD DATATYPE="number" NAME="DATE_KEY" 
+                                   PORTTYPE="INPUT"/>
+                    
+                    <TABLEATTRIBUTE NAME="Filter Condition" 
+                                   VALUE="NOT ISNULL(CUSTOMER_KEY) AND NOT ISNULL(DATE_KEY)"/>
+                </TRANSFORMATION>
+                
+                <!-- Update Strategy -->
+                <TRANSFORMATION NAME="UPD_INSERT_ORDERS" TYPE="Update Strategy" 
+                                DESCRIPTION="Mark all records for insert">
+                    <TABLEATTRIBUTE NAME="Update Strategy Expression" 
+                                   VALUE="DD_INSERT"/>
+                </TRANSFORMATION>
+                
+                <!-- Target Definition -->
+                <TARGET BUSINESSNAME="" DATABASETYPE="Oracle" NAME="FACT_ORDERS" 
+                        OBJECTTYPE="Target Definition">
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="1" 
+                                KEYTYPE="PRIMARY KEY" NAME="ORDER_KEY" 
+                                NULLABLE="NOTNULL" PRECISION="15" SCALE="0"/>
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="2" 
+                                NAME="ORDER_ID" PRECISION="15" SCALE="0"/>
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="3" 
+                                NAME="CUSTOMER_KEY" PRECISION="10" SCALE="0"/>
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="4" 
+                                NAME="ORDER_DATE_KEY" PRECISION="8" SCALE="0"/>
+                    <TARGETFIELD DATATYPE="date" FIELDNUMBER="5" 
+                                NAME="ORDER_DATE"/>
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="6" 
+                                NAME="ORDER_AMOUNT" PRECISION="15" SCALE="2"/>
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="7" 
+                                NAME="DISCOUNT_AMOUNT" PRECISION="15" SCALE="2"/>
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="8" 
+                                NAME="TAX_AMOUNT" PRECISION="15" SCALE="2"/>
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="9" 
+                                NAME="SHIPPING_AMOUNT" PRECISION="15" SCALE="2"/>
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="10" 
+                                NAME="TOTAL_AMOUNT" PRECISION="15" SCALE="2"/>
+                    <TARGETFIELD DATATYPE="number" FIELDNUMBER="11" 
+                                NAME="ITEM_COUNT" PRECISION="10" SCALE="0"/>
+                    <TARGETFIELD DATATYPE="varchar2" FIELDNUMBER="12" 
+                                NAME="STATUS" PRECISION="20" SCALE="0"/>
+                    <TARGETFIELD DATATYPE="varchar2" FIELDNUMBER="13" 
+                                NAME="PAYMENT_METHOD" PRECISION="50" SCALE="0"/>
+                    <TARGETFIELD DATATYPE="varchar2" FIELDNUMBER="14" 
+                                NAME="RETURN_FLAG" PRECISION="1" SCALE="0"/>
+                    <TARGETFIELD DATATYPE="date" FIELDNUMBER="15" 
+                                NAME="CREATED_DATE"/>
+                </TARGET>
+                
+                <!-- Connectors -->
+                <CONNECTOR FROMFIELD="ORDER_ID" FROMINSTANCE="SQ_STG_ORDERS" 
+                          TOFIELD="ORDER_ID" TOINSTANCE="LKP_CUSTOMER_KEY"/>
+                <CONNECTOR FROMFIELD="CUSTOMER_ID" FROMINSTANCE="SQ_STG_ORDERS" 
+                          TOFIELD="CUSTOMER_ID" TOINSTANCE="LKP_CUSTOMER_KEY"/>
+                <CONNECTOR FROMFIELD="ORDER_DATE" FROMINSTANCE="SQ_STG_ORDERS" 
+                          TOFIELD="ORDER_DATE" TOINSTANCE="LKP_DATE_KEY"/>
+                <CONNECTOR FROMFIELD="CUSTOMER_KEY" FROMINSTANCE="LKP_CUSTOMER_KEY" 
+                          TOFIELD="CUSTOMER_KEY" TOINSTANCE="FIL_VALID_ORDERS"/>
+                <CONNECTOR FROMFIELD="DATE_KEY" FROMINSTANCE="LKP_DATE_KEY" 
+                          TOFIELD="DATE_KEY" TOINSTANCE="FIL_VALID_ORDERS"/>
+                <CONNECTOR FROMFIELD="ORDER_ID" FROMINSTANCE="FIL_VALID_ORDERS" 
+                          TOFIELD="ORDER_ID" TOINSTANCE="EXP_CALCULATE_TOTALS"/>
+                <CONNECTOR FROMFIELD="TOTAL_AMOUNT" FROMINSTANCE="EXP_CALCULATE_TOTALS" 
+                          TOFIELD="TOTAL_AMOUNT" TOINSTANCE="UPD_INSERT_ORDERS"/>
+                <CONNECTOR FROMFIELD="NEXTVAL" FROMINSTANCE="SEQ_ORDER_KEY" 
+                          TOFIELD="ORDER_KEY" TOINSTANCE="FACT_ORDERS"/>
+                
+            </MAPPING>
+            
+        </FOLDER>
+    </REPOSITORY>
+</POWERMART>

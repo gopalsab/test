@@ -1,0 +1,303 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- =====================================================
+     Workflow: wf_customer_analytics_daily
+     Purpose: Daily customer analytics ETL workflow
+     ===================================================== -->
+<POWERMART CREATION_DATE="02/01/2026 10:00:00" REPOSITORY_VERSION="12.5">
+    <REPOSITORY NAME="REPO_DW" VERSION="185" CODEPAGE="UTF-8">
+        <FOLDER NAME="ETL_CUSTOMER_ANALYTICS" GROUP="" OWNER="INFA_ADMIN">
+            
+            <WORKFLOW NAME="wf_customer_analytics_daily" 
+                      DESCRIPTION="Daily Customer Analytics ETL Process"
+                      ISENABLED="YES" ISVALID="YES" SCHEDULERNAME="Scheduler"
+                      SERVERNAME="IntegrationService" VERSIONNUMBER="1">
+                
+                <!-- Workflow Variables -->
+                <WORKFLOWVARIABLE NAME="$$BATCH_ID" DATATYPE="Integer" 
+                                 DEFAULTVALUE="0" ISPERSISTENT="YES"/>
+                <WORKFLOWVARIABLE NAME="$$START_DATE" DATATYPE="Date/Time" 
+                                 DEFAULTVALUE="SYSDATE-1" ISPERSISTENT="NO"/>
+                <WORKFLOWVARIABLE NAME="$$END_DATE" DATATYPE="Date/Time" 
+                                 DEFAULTVALUE="SYSDATE" ISPERSISTENT="NO"/>
+                <WORKFLOWVARIABLE NAME="$$ERROR_THRESHOLD" DATATYPE="Integer" 
+                                 DEFAULTVALUE="5" ISPERSISTENT="NO"/>
+                
+                <!-- Start Task -->
+                <TASK NAME="Start" TASKTYPE="Start" REUSABLE="NO">
+                    <ATTRIBUTE NAME="Start Time" VALUE="00:00:00"/>
+                </TASK>
+                
+                <!-- Session: Generate Batch ID -->
+                <SESSION NAME="s_generate_batch_id" 
+                         MAPPINGNAME="m_generate_batch_id"
+                         REUSABLE="NO" ISVALID="YES">
+                    <ATTRIBUTE NAME="Pre-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Post-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                    <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                    <SESSTRANSFORMATIONINST TRANSFORMATIONNAME="SQ_DUAL" 
+                                           TRANSFORMATIONTYPE="Source Qualifier"/>
+                    <CONFIGREFERENCE REFOBJECTNAME="default_session_config" 
+                                    TYPE="Session Config"/>
+                </SESSION>
+                
+                <!-- Session: Load Staging - Customers -->
+                <SESSION NAME="s_load_stg_customers" 
+                         MAPPINGNAME="m_load_stg_customers"
+                         REUSABLE="NO" ISVALID="YES">
+                    <ATTRIBUTE NAME="Pre-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Post-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                    <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                    <ATTRIBUTE NAME="Parameter" NAME="$$BATCH_ID" VALUE="$$BATCH_ID"/>
+                    <SESSTRANSFORMATIONINST TRANSFORMATIONNAME="SQ_SOURCE_CUSTOMERS" 
+                                           TRANSFORMATIONTYPE="Source Qualifier"/>
+                    <CONFIGREFERENCE REFOBJECTNAME="default_session_config" 
+                                    TYPE="Session Config"/>
+                </SESSION>
+                
+                <!-- Session: Data Quality - Validate -->
+                <SESSION NAME="s_validate_customer_data" 
+                         MAPPINGNAME="m_validate_customer_data"
+                         REUSABLE="NO" ISVALID="YES">
+                    <ATTRIBUTE NAME="Pre-Session Command" VALUE="
+                        DECLARE
+                            v_status VARCHAR2(20);
+                            v_total NUMBER;
+                            v_errors NUMBER;
+                            v_rate NUMBER;
+                        BEGIN
+                            sp_validate_customer_data(
+                                p_batch_id => $$BATCH_ID,
+                                p_error_threshold => $$ERROR_THRESHOLD,
+                                p_status => v_status,
+                                p_total_records => v_total,
+                                p_error_count => v_errors,
+                                p_error_rate => v_rate
+                            );
+                            
+                            IF v_status != 'SUCCESS' THEN
+                                RAISE_APPLICATION_ERROR(-20001, 
+                                    'Data validation failed with ' || v_errors || ' errors');
+                            END IF;
+                        END;
+                    "/>
+                    <ATTRIBUTE NAME="Post-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                    <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                    <CONFIGREFERENCE REFOBJECTNAME="default_session_config" 
+                                    TYPE="Session Config"/>
+                </SESSION>
+                
+                <!-- Session: Data Quality - Cleanse -->
+                <SESSION NAME="s_cleanse_address_data" 
+                         MAPPINGNAME="m_cleanse_address_data"
+                         REUSABLE="NO" ISVALID="YES">
+                    <ATTRIBUTE NAME="Pre-Session Command" VALUE="
+                        DECLARE
+                            v_status VARCHAR2(20);
+                            v_updated NUMBER;
+                        BEGIN
+                            sp_cleanse_address_data(
+                                p_batch_id => $$BATCH_ID,
+                                p_status => v_status,
+                                p_updated_count => v_updated
+                            );
+                        END;
+                    "/>
+                    <ATTRIBUTE NAME="Post-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                    <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                    <CONFIGREFERENCE REFOBJECTNAME="default_session_config" 
+                                    TYPE="Session Config"/>
+                </SESSION>
+                
+                <!-- Session: Load Staging - Orders -->
+                <SESSION NAME="s_load_stg_orders" 
+                         MAPPINGNAME="m_load_stg_orders"
+                         REUSABLE="NO" ISVALID="YES">
+                    <ATTRIBUTE NAME="Pre-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Post-Session Command" VALUE="
+                        DECLARE
+                            v_status VARCHAR2(20);
+                            v_orphans NUMBER;
+                        BEGIN
+                            sp_check_referential_integrity(
+                                p_table_name => 'STG_ORDERS',
+                                p_batch_id => $$BATCH_ID,
+                                p_status => v_status,
+                                p_orphan_count => v_orphans
+                            );
+                        END;
+                    "/>
+                    <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                    <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                    <ATTRIBUTE NAME="Parameter" NAME="$$BATCH_ID" VALUE="$$BATCH_ID"/>
+                    <CONFIGREFERENCE REFOBJECTNAME="default_session_config" 
+                                    TYPE="Session Config"/>
+                </SESSION>
+                
+                <!-- Session: Load Customer Dimension -->
+                <SESSION NAME="s_load_dim_customers" 
+                         MAPPINGNAME="m_customer_dimension_scd2"
+                         REUSABLE="NO" ISVALID="YES">
+                    <ATTRIBUTE NAME="Pre-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Post-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                    <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                    <ATTRIBUTE NAME="Parameter" NAME="$$BATCH_ID" VALUE="$$BATCH_ID"/>
+                    <ATTRIBUTE NAME="Treat Source Rows As" VALUE="Data Driven"/>
+                    <CONFIGREFERENCE REFOBJECTNAME="default_session_config" 
+                                    TYPE="Session Config"/>
+                </SESSION>
+                
+                <!-- Session: Load Fact Orders -->
+                <SESSION NAME="s_load_fact_orders" 
+                         MAPPINGNAME="m_fact_orders_load"
+                         REUSABLE="NO" ISVALID="YES">
+                    <ATTRIBUTE NAME="Pre-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Post-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                    <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                    <ATTRIBUTE NAME="Parameter" NAME="$$BATCH_ID" VALUE="$$BATCH_ID"/>
+                    <CONFIGREFERENCE REFOBJECTNAME="default_session_config" 
+                                    TYPE="Session Config"/>
+                </SESSION>
+                
+                <!-- Session: Calculate Customer Metrics -->
+                <SESSION NAME="s_calculate_metrics" 
+                         MAPPINGNAME="m_calculate_metrics"
+                         REUSABLE="NO" ISVALID="YES">
+                    <ATTRIBUTE NAME="Pre-Session Command" VALUE="
+                        DECLARE
+                            v_status VARCHAR2(20);
+                            v_processed NUMBER;
+                            v_errors NUMBER;
+                        BEGIN
+                            sp_calculate_customer_metrics(
+                                p_start_date => TO_DATE('$$START_DATE', 'YYYY-MM-DD'),
+                                p_end_date => TO_DATE('$$END_DATE', 'YYYY-MM-DD'),
+                                p_batch_size => 1000,
+                                p_commit_freq => 5000,
+                                p_status => v_status,
+                                p_records_processed => v_processed,
+                                p_error_count => v_errors
+                            );
+                        END;
+                    "/>
+                    <ATTRIBUTE NAME="Post-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                    <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                    <CONFIGREFERENCE REFOBJECTNAME="default_session_config" 
+                                    TYPE="Session Config"/>
+                </SESSION>
+                
+                <!-- Session: Aggregate Product Sales -->
+                <SESSION NAME="s_aggregate_sales" 
+                         MAPPINGNAME="m_aggregate_sales"
+                         REUSABLE="NO" ISVALID="YES">
+                    <ATTRIBUTE NAME="Pre-Session Command" VALUE="
+                        DECLARE
+                            v_status VARCHAR2(20);
+                            v_rows NUMBER;
+                        BEGIN
+                            sp_aggregate_product_sales(
+                                p_period_type => 'DAILY',
+                                p_start_date => TO_DATE('$$START_DATE', 'YYYY-MM-DD'),
+                                p_end_date => TO_DATE('$$END_DATE', 'YYYY-MM-DD'),
+                                p_status => v_status,
+                                p_rows_inserted => v_rows
+                            );
+                        END;
+                    "/>
+                    <ATTRIBUTE NAME="Post-Session Command" VALUE=""/>
+                    <ATTRIBUTE NAME="Commit Type" VALUE="Target"/>
+                    <ATTRIBUTE NAME="Commit Interval" VALUE="10000"/>
+                    <CONFIGREFERENCE REFOBJECTNAME="default_session_config" 
+                                    TYPE="Session Config"/>
+                </SESSION>
+                
+                <!-- Decision Task: Check Validation Status -->
+                <DECISION NAME="dec_validation_passed" 
+                          DESCRIPTION="Check if data validation passed">
+                    <ATTRIBUTE NAME="Condition" VALUE="$s_validate_customer_data.Status = SUCCEEDED"/>
+                </DECISION>
+                
+                <!-- Email Task: Success Notification -->
+                <EMAIL NAME="email_success" 
+                       DESCRIPTION="Send success notification">
+                    <ATTRIBUTE NAME="To" VALUE="etl_team@company.com"/>
+                    <ATTRIBUTE NAME="Subject" VALUE="Customer Analytics ETL - SUCCESS"/>
+                    <ATTRIBUTE NAME="Message" VALUE="
+                        Customer Analytics ETL completed successfully.
+                        
+                        Batch ID: $$BATCH_ID
+                        Start Date: $$START_DATE
+                        End Date: $$END_DATE
+                        
+                        Sessions Completed:
+                        - Load Staging: SUCCEEDED
+                        - Data Quality: SUCCEEDED
+                        - Load Dimensions: SUCCEEDED
+                        - Load Facts: SUCCEEDED
+                        - Calculate Metrics: SUCCEEDED
+                    "/>
+                </EMAIL>
+                
+                <!-- Email Task: Failure Notification -->
+                <EMAIL NAME="email_failure" 
+                       DESCRIPTION="Send failure notification">
+                    <ATTRIBUTE NAME="To" VALUE="etl_team@company.com"/>
+                    <ATTRIBUTE NAME="Subject" VALUE="Customer Analytics ETL - FAILED"/>
+                    <ATTRIBUTE NAME="Message" VALUE="
+                        Customer Analytics ETL failed.
+                        
+                        Batch ID: $$BATCH_ID
+                        Failed Session: $s_validate_customer_data.SessionName
+                        Error: Check ETL error log for details
+                        
+                        Please investigate and rerun.
+                    "/>
+                </EMAIL>
+                
+                <!-- Workflow Links -->
+                <WORKFLOWLINK FROMTASK="Start" TOTASK="s_generate_batch_id" 
+                             CONDITION=""/>
+                <WORKFLOWLINK FROMTASK="s_generate_batch_id" TOTASK="s_load_stg_customers" 
+                             CONDITION="$s_generate_batch_id.Status = SUCCEEDED"/>
+                <WORKFLOWLINK FROMTASK="s_load_stg_customers" TOTASK="s_validate_customer_data" 
+                             CONDITION="$s_load_stg_customers.Status = SUCCEEDED"/>
+                <WORKFLOWLINK FROMTASK="s_validate_customer_data" TOTASK="dec_validation_passed" 
+                             CONDITION=""/>
+                <WORKFLOWLINK FROMTASK="dec_validation_passed" TOTASK="s_cleanse_address_data" 
+                             CONDITION="$dec_validation_passed = TRUE"/>
+                <WORKFLOWLINK FROMTASK="dec_validation_passed" TOTASK="email_failure" 
+                             CONDITION="$dec_validation_passed = FALSE"/>
+                <WORKFLOWLINK FROMTASK="s_cleanse_address_data" TOTASK="s_load_stg_orders" 
+                             CONDITION="$s_cleanse_address_data.Status = SUCCEEDED"/>
+                <WORKFLOWLINK FROMTASK="s_load_stg_orders" TOTASK="s_load_dim_customers" 
+                             CONDITION="$s_load_stg_orders.Status = SUCCEEDED"/>
+                <WORKFLOWLINK FROMTASK="s_load_dim_customers" TOTASK="s_load_fact_orders" 
+                             CONDITION="$s_load_dim_customers.Status = SUCCEEDED"/>
+                <WORKFLOWLINK FROMTASK="s_load_fact_orders" TOTASK="s_calculate_metrics" 
+                             CONDITION="$s_load_fact_orders.Status = SUCCEEDED"/>
+                <WORKFLOWLINK FROMTASK="s_calculate_metrics" TOTASK="s_aggregate_sales" 
+                             CONDITION="$s_calculate_metrics.Status = SUCCEEDED"/>
+                <WORKFLOWLINK FROMTASK="s_aggregate_sales" TOTASK="email_success" 
+                             CONDITION="$s_aggregate_sales.Status = SUCCEEDED"/>
+                
+                <!-- Scheduler -->
+                <SCHEDULER NAME="sch_daily_run" 
+                          DESCRIPTION="Run daily at 2:00 AM">
+                    <ATTRIBUTE NAME="Schedule Type" VALUE="Recurring"/>
+                    <ATTRIBUTE NAME="Start Time" VALUE="02:00:00"/>
+                    <ATTRIBUTE NAME="Frequency" VALUE="Daily"/>
+                    <ATTRIBUTE NAME="Repeat Every" VALUE="1"/>
+                    <ATTRIBUTE NAME="End Date" VALUE=""/>
+                </SCHEDULER>
+                
+            </WORKFLOW>
+            
+        </FOLDER>
+    </REPOSITORY>
+</POWERMART>

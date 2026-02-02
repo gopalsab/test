@@ -1,0 +1,604 @@
+{
+  "description": "Oracle to S3 Parquet Schema Mapping Configuration",
+  "version": "1.0",
+  "created_date": "2026-02-02",
+  "mappings": {
+    "staging_tables": {
+      "stg_customers": {
+        "oracle_table": "STG_CUSTOMERS",
+        "s3_path": "s3://customer-analytics-data/staging/customers/",
+        "partition_keys": ["batch_id"],
+        "format": "parquet",
+        "schema": [
+          {
+            "name": "customer_id",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "LongType",
+            "nullable": false,
+            "description": "Unique customer identifier"
+          },
+          {
+            "name": "first_name",
+            "oracle_type": "VARCHAR2(100)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Customer first name"
+          },
+          {
+            "name": "last_name",
+            "oracle_type": "VARCHAR2(100)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Customer last name"
+          },
+          {
+            "name": "email",
+            "oracle_type": "VARCHAR2(200)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Customer email address"
+          },
+          {
+            "name": "phone",
+            "oracle_type": "VARCHAR2(50)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Customer phone number"
+          },
+          {
+            "name": "birth_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true,
+            "description": "Customer birth date"
+          },
+          {
+            "name": "address_line1",
+            "oracle_type": "VARCHAR2(200)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Address line 1"
+          },
+          {
+            "name": "address_line2",
+            "oracle_type": "VARCHAR2(200)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Address line 2"
+          },
+          {
+            "name": "city",
+            "oracle_type": "VARCHAR2(100)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "City"
+          },
+          {
+            "name": "state",
+            "oracle_type": "VARCHAR2(50)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "State code"
+          },
+          {
+            "name": "zip_code",
+            "oracle_type": "VARCHAR2(20)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Zip/postal code"
+          },
+          {
+            "name": "country",
+            "oracle_type": "VARCHAR2(50)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Country"
+          },
+          {
+            "name": "registration_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true,
+            "description": "Customer registration date"
+          },
+          {
+            "name": "status",
+            "oracle_type": "VARCHAR2(20)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Customer status (ACTIVE, INACTIVE)"
+          },
+          {
+            "name": "payment_history",
+            "oracle_type": "VARCHAR2(50)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Payment history category"
+          },
+          {
+            "name": "batch_id",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "LongType",
+            "nullable": true,
+            "description": "ETL batch identifier"
+          },
+          {
+            "name": "created_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true,
+            "description": "Record creation date"
+          },
+          {
+            "name": "updated_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true,
+            "description": "Record update date"
+          }
+        ]
+      },
+      "stg_orders": {
+        "oracle_table": "STG_ORDERS",
+        "s3_path": "s3://customer-analytics-data/staging/orders/",
+        "partition_keys": ["batch_id"],
+        "format": "parquet",
+        "schema": [
+          {
+            "name": "order_id",
+            "oracle_type": "NUMBER(15)",
+            "spark_type": "LongType",
+            "nullable": false,
+            "description": "Unique order identifier"
+          },
+          {
+            "name": "customer_id",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "LongType",
+            "nullable": false,
+            "description": "Customer identifier (FK)"
+          },
+          {
+            "name": "order_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": false,
+            "description": "Order date"
+          },
+          {
+            "name": "order_amount",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true,
+            "description": "Order amount"
+          },
+          {
+            "name": "status",
+            "oracle_type": "VARCHAR2(20)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Order status"
+          },
+          {
+            "name": "payment_method",
+            "oracle_type": "VARCHAR2(50)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Payment method"
+          },
+          {
+            "name": "shipping_address",
+            "oracle_type": "VARCHAR2(500)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Shipping address"
+          },
+          {
+            "name": "return_flag",
+            "oracle_type": "VARCHAR2(1)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Return flag (Y/N)"
+          },
+          {
+            "name": "batch_id",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "LongType",
+            "nullable": true,
+            "description": "ETL batch identifier"
+          },
+          {
+            "name": "created_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true,
+            "description": "Record creation date"
+          },
+          {
+            "name": "updated_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true,
+            "description": "Record update date"
+          }
+        ]
+      },
+      "stg_order_items": {
+        "oracle_table": "STG_ORDER_ITEMS",
+        "s3_path": "s3://customer-analytics-data/staging/order_items/",
+        "partition_keys": ["batch_id"],
+        "format": "parquet",
+        "schema": [
+          {
+            "name": "order_item_id",
+            "oracle_type": "NUMBER(15)",
+            "spark_type": "LongType",
+            "nullable": false
+          },
+          {
+            "name": "order_id",
+            "oracle_type": "NUMBER(15)",
+            "spark_type": "LongType",
+            "nullable": false
+          },
+          {
+            "name": "product_id",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "LongType",
+            "nullable": false
+          },
+          {
+            "name": "quantity",
+            "oracle_type": "NUMBER(10,2)",
+            "spark_type": "DecimalType(10,2)",
+            "nullable": true
+          },
+          {
+            "name": "unit_price",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true
+          },
+          {
+            "name": "line_amount",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true
+          },
+          {
+            "name": "discount_amount",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true
+          },
+          {
+            "name": "tax_amount",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true
+          },
+          {
+            "name": "batch_id",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "LongType",
+            "nullable": true
+          },
+          {
+            "name": "created_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true
+          }
+        ]
+      }
+    },
+    "dimension_tables": {
+      "dim_customers": {
+        "oracle_table": "DIM_CUSTOMERS",
+        "s3_path": "s3://customer-analytics-data/warehouse/dim_customers/",
+        "partition_keys": ["effective_date"],
+        "format": "parquet",
+        "scd_type": 2,
+        "schema": [
+          {
+            "name": "customer_key",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "LongType",
+            "nullable": false,
+            "description": "Surrogate key"
+          },
+          {
+            "name": "customer_id",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "LongType",
+            "nullable": false,
+            "description": "Business key"
+          },
+          {
+            "name": "first_name",
+            "oracle_type": "VARCHAR2(100)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "last_name",
+            "oracle_type": "VARCHAR2(100)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "full_name",
+            "oracle_type": "VARCHAR2(200)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "email",
+            "oracle_type": "VARCHAR2(200)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "phone",
+            "oracle_type": "VARCHAR2(50)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "birth_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true
+          },
+          {
+            "name": "age",
+            "oracle_type": "NUMBER(3)",
+            "spark_type": "IntegerType",
+            "nullable": true
+          },
+          {
+            "name": "age_group",
+            "oracle_type": "VARCHAR2(20)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "address_line1",
+            "oracle_type": "VARCHAR2(200)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "address_line2",
+            "oracle_type": "VARCHAR2(200)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "city",
+            "oracle_type": "VARCHAR2(100)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "state",
+            "oracle_type": "VARCHAR2(50)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "zip_code",
+            "oracle_type": "VARCHAR2(20)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "country",
+            "oracle_type": "VARCHAR2(50)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "registration_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true
+          },
+          {
+            "name": "status",
+            "oracle_type": "VARCHAR2(20)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "effective_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": false,
+            "description": "SCD effective date"
+          },
+          {
+            "name": "expiry_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true,
+            "description": "SCD expiry date"
+          },
+          {
+            "name": "current_flag",
+            "oracle_type": "VARCHAR2(1)",
+            "spark_type": "StringType",
+            "nullable": true,
+            "description": "Current record flag (Y/N)"
+          },
+          {
+            "name": "created_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true
+          },
+          {
+            "name": "updated_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true
+          }
+        ]
+      },
+      "dim_products": {
+        "oracle_table": "DIM_PRODUCTS",
+        "s3_path": "s3://customer-analytics-data/warehouse/dim_products/",
+        "partition_keys": ["effective_date"],
+        "format": "parquet",
+        "scd_type": 2
+      },
+      "dim_date": {
+        "oracle_table": "DIM_DATE",
+        "s3_path": "s3://customer-analytics-data/warehouse/dim_date/",
+        "partition_keys": ["year"],
+        "format": "parquet"
+      }
+    },
+    "fact_tables": {
+      "fact_orders": {
+        "oracle_table": "FACT_ORDERS",
+        "s3_path": "s3://customer-analytics-data/warehouse/fact_orders/",
+        "partition_keys": ["order_date"],
+        "format": "parquet",
+        "schema": [
+          {
+            "name": "order_key",
+            "oracle_type": "NUMBER(15)",
+            "spark_type": "LongType",
+            "nullable": false,
+            "description": "Surrogate key"
+          },
+          {
+            "name": "order_id",
+            "oracle_type": "NUMBER(15)",
+            "spark_type": "LongType",
+            "nullable": false,
+            "description": "Business key"
+          },
+          {
+            "name": "customer_key",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "LongType",
+            "nullable": false,
+            "description": "FK to dim_customers"
+          },
+          {
+            "name": "order_date_key",
+            "oracle_type": "NUMBER(8)",
+            "spark_type": "IntegerType",
+            "nullable": false,
+            "description": "FK to dim_date (YYYYMMDD)"
+          },
+          {
+            "name": "order_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": false
+          },
+          {
+            "name": "order_amount",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true
+          },
+          {
+            "name": "discount_amount",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true
+          },
+          {
+            "name": "tax_amount",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true
+          },
+          {
+            "name": "shipping_amount",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true
+          },
+          {
+            "name": "total_amount",
+            "oracle_type": "NUMBER(15,2)",
+            "spark_type": "DecimalType(15,2)",
+            "nullable": true
+          },
+          {
+            "name": "item_count",
+            "oracle_type": "NUMBER(10)",
+            "spark_type": "IntegerType",
+            "nullable": true
+          },
+          {
+            "name": "status",
+            "oracle_type": "VARCHAR2(20)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "payment_method",
+            "oracle_type": "VARCHAR2(50)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "return_flag",
+            "oracle_type": "VARCHAR2(1)",
+            "spark_type": "StringType",
+            "nullable": true
+          },
+          {
+            "name": "created_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true
+          },
+          {
+            "name": "updated_date",
+            "oracle_type": "DATE",
+            "spark_type": "DateType",
+            "nullable": true
+          }
+        ]
+      },
+      "stg_customer_metrics": {
+        "oracle_table": "STG_CUSTOMER_METRICS",
+        "s3_path": "s3://customer-analytics-data/warehouse/customer_metrics/",
+        "partition_keys": ["metric_date"],
+        "format": "parquet"
+      },
+      "fact_product_sales": {
+        "oracle_table": "FACT_PRODUCT_SALES",
+        "s3_path": "s3://customer-analytics-data/warehouse/product_sales/",
+        "partition_keys": ["period_date"],
+        "format": "parquet"
+      }
+    }
+  },
+  "data_type_mapping": {
+    "oracle_to_spark": {
+      "NUMBER(n)": "LongType",
+      "NUMBER(n,m)": "DecimalType(n,m)",
+      "VARCHAR2(n)": "StringType",
+      "DATE": "DateType",
+      "TIMESTAMP": "TimestampType",
+      "CHAR(n)": "StringType",
+      "CLOB": "StringType",
+      "BLOB": "BinaryType"
+    },
+    "notes": [
+      "Oracle NUMBER without precision maps to Spark DecimalType(38,10) or DoubleType",
+      "Oracle DATE includes time component, Spark DateType is date only",
+      "Use TimestampType for Oracle TIMESTAMP or DATE with time",
+      "Oracle VARCHAR2 max 4000 bytes, consider StringType for all text",
+      "Sequences (seq_*) should be replaced with monotonically_increasing_id() or window functions"
+    ]
+  }
+}
