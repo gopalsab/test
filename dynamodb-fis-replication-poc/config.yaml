@@ -1,0 +1,20 @@
+aws:
+  primary_region: us-east-1
+  secondary_region: us-east-2
+  witness_region: us-west-2  # Third region as witness (Oregon - MRSC supported)
+  
+dynamodb:
+  table_name: fis-mrsc-test-table
+  billing_mode: PAY_PER_REQUEST
+  enable_mrsc: true  # Multi-Region Strong Consistency (requires 3 regions)
+  use_witness: true  # Use witness region (cheaper, no full data copy)
+  
+fis:
+  experiment_name: dynamodb-replication-pause-test
+  duration_minutes: 5
+  role_name: FISExperimentRole
+  
+test:
+  write_interval_seconds: 2
+  test_duration_minutes: 10
+  items_per_batch: 10
