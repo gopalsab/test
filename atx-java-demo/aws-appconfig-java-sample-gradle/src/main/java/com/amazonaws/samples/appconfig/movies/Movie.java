@@ -77,63 +77,27 @@ public class Movie {
     }
 
     /**
-     * Legacy pattern: Verbose equals method
-     * Should be transformed to: Modern equals with Objects.equals
+     * Modern pattern: equals with pattern matching for instanceof
+     * Replaces: Verbose equals method
      */
     @Override
     public boolean equals(Object obj) {
-        if (this == obj) {
-            return true;
-        }
-        if (obj == null) {
-            return false;
-        }
-        if (getClass() != obj.getClass()) {
-            return false;
-        }
-        Movie other = (Movie) obj;
+        if (this == obj) return true;
+        if (!(obj instanceof Movie other)) return false;
         
-        if (movieName == null) {
-            if (other.movieName != null) {
-                return false;
-            }
-        } else if (!movieName.equals(other.movieName)) {
-            return false;
-        }
-        
-        if (Double.doubleToLongBits(rating) != Double.doubleToLongBits(other.rating)) {
-            return false;
-        }
-        
-        if (genre == null) {
-            if (other.genre != null) {
-                return false;
-            }
-        } else if (!genre.equals(other.genre)) {
-            return false;
-        }
-        
-        if (year != other.year) {
-            return false;
-        }
-        
-        return true;
+        return java.util.Objects.equals(movieName, other.movieName) &&
+               Double.compare(rating, other.rating) == 0 &&
+               java.util.Objects.equals(genre, other.genre) &&
+               year == other.year;
     }
 
     /**
-     * Legacy pattern: Manual hashCode calculation
-     * Should be transformed to: Objects.hash
+     * Modern pattern: Objects.hash for hashCode
+     * Replaces: Manual hashCode calculation
      */
     @Override
     public int hashCode() {
-        final int prime = 31;
-        int result = 1;
-        result = prime * result + ((movieName == null) ? 0 : movieName.hashCode());
-        long temp = Double.doubleToLongBits(rating);
-        result = prime * result + (int) (temp ^ (temp >>> 32));
-        result = prime * result + ((genre == null) ? 0 : genre.hashCode());
-        result = prime * result + year;
-        return result;
+        return java.util.Objects.hash(movieName, rating, genre, year);
     }
     
     @Override
