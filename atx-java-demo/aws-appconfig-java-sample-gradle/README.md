@@ -1,12 +1,32 @@
 # AWS AppConfig Java Sample
 
+## **V3-2025 - Java 21 with Spring Boot 3.x**
+
+### **Current Version Requirements**
+- **Java Version**: Java 21 (LTS)
+- **Spring Boot**: 3.2.1
+- **Gradle**: 7.6 or higher (with Java 21 toolchain support)
+- **Build Status**: Successfully migrated from Java 8 to Java 21
+
+### **Key Migration Updates**
+This project has been successfully migrated from Java 8 to Java 21 with the following major updates:
+- ✅ Java runtime upgraded from 8 to 21
+- ✅ Spring Boot upgraded from 2.0.5 to 3.2.1
+- ✅ Jakarta EE migration (javax.* → jakarta.*)
+- ✅ AWS SDK updated to 2.20.0
+- ✅ JUnit migrated from 4.x to 5 (Jupiter)
+- ✅ Modern Java features: Records, Switch Expressions, Text Blocks, Streams, Optional
+- ✅ All deprecated APIs replaced with modern alternatives
+
 ## **V2-2024**
 
 ## **Overview**
 
-This project is a demo of AWS Transform custom transformations. This is a Java 1.8 based microservice application which displays free list of movies for the month based on configuration stored in AWS AppConfig service using AWS SDK. This application was first open sourced in 2020 and uses legacy versions of libraries such as Spring Boot 2.x, Log4j 2.13.x, Mockito 1.x, Javax and Junit 4. 
+This project is a demo of AWS Transform custom transformations. This is a Java microservice application (now running on Java 21) which displays free list of movies for the month based on configuration stored in AWS AppConfig service using AWS SDK. This application was first open sourced in 2020 and originally used legacy versions of libraries such as Java 8, Spring Boot 2.x, Log4j 2.13.x, Mockito 1.x, Javax and Junit 4. 
 
-AWS Transform custom can upgrade the JDK version along with dependencies and associated code changes. You can use JetBrains/Visual Studio Code or Command line interface for upgrades. AWS Transform first builds your code in the source language version and verifies that it has the information necessary to transform your code. After AWS Transform successfully transforms your code, you verify and accept the changes in your integrated development environment (IDE)/CLI. Currently, AWS Transform can upgrade Java 8 and Java 11 code to Java 17/21 code.
+**Current Status**: The application has been fully modernized to Java 21, Spring Boot 3.x, with all dependencies updated to their latest compatible versions and leveraging modern Java language features.
+
+AWS Transform custom can upgrade the JDK version along with dependencies and associated code changes. You can use JetBrains/Visual Studio Code or Command line interface for upgrades. AWS Transform first builds your code in the source language version and verifies that it has the information necessary to transform your code. After AWS Transform successfully transforms your code, you verify and accept the changes in your integrated development environment (IDE)/CLI.
 
 Refer to following blog posts for additional information
 1. https://aws.amazon.com/blogs/devops/three-ways-amazon-q-developer-agent-for-code-transformation-accelerates-java-upgrades/
@@ -15,7 +35,7 @@ Refer to following blog posts for additional information
 
 ## **CI/CD Pipeline Configuration**
 
-**In preparation for AWS Transform custom transformations**, this project includes pre-configured CI/CD pipelines that automatically adapt to both Java 8 (pre-transformation) and Java 17 (post-transformation) code. These pipelines ensure your build process works seamlessly before, during, and after the AWS Transform transformation process:
+**In preparation for AWS Transform custom transformations**, this project includes pre-configured CI/CD pipelines that automatically adapt to both Java 8 (pre-transformation) and Java 21 (post-transformation) code. These pipelines ensure your build process works seamlessly before, during, and after the AWS Transform transformation process:
 
 ### **GitHub Actions Workflow**
 
@@ -34,7 +54,7 @@ The `.github/workflows/q-code-transformation.yml` file provides:
 
 The `.gitlab-ci.yml` file provides:
 - **Intelligent Java version detection** by scanning `build.gradle` content
-- **Dynamic Gradle image selection** (Java 8 or Java 17)
+- **Dynamic Gradle image selection** (Java 8 or Java 21)
 - **Complete build pipeline** with compile, test, and package stages
 - **Docker containerization** with Kaniko
 - **AWS Transform transformation support** with required artifacts
@@ -49,7 +69,7 @@ The `.gitlab-ci.yml` file provides:
 
 **Key Features:**
 - **Pre-transformation**: Uses Java 8 with Gradle 6.9 for legacy code
-- **Post-transformation**: Automatically switches to Java 17 with compatible Gradle version
+- **Post-transformation**: Automatically switches to Java 21 with compatible Gradle version
 - **Multi-module support**: Builds both main application and utils module
 - **AWS Transform compatibility**: Provides required job structure and artifacts
 
