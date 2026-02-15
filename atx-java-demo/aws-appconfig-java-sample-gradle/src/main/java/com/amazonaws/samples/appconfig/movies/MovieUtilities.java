@@ -12,19 +12,10 @@ public class MovieUtilities {
      * Legacy pattern: Raw types usage
      * Should be transformed to: Proper generics
      */
-    @SuppressWarnings("rawtypes")
-    public List processMovieData(List movies) {
-        List results = new ArrayList();
-        for (Object movie : movies) {
-            // Process movie data
-            if (movie instanceof Movie) {
-                Movie m = (Movie) movie;
-                if (m.getRating() > 3.0) {
-                    results.add(m);
-                }
-            }
-        }
-        return results;
+    public List<Movie> processMovieData(List<Movie> movies) {
+        return movies.stream()
+                .filter(movie -> movie.getRating() > 3.0)
+                .toList();
     }
     
     /**
