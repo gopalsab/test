@@ -90,9 +90,9 @@ public class AppConfigUtility {
             final String version) {
         try {
             final GetConfigurationResponse result = client.getConfiguration(GetConfigurationRequest.builder()
-                    .application(configurationKey.getApplication())
-                    .environment(configurationKey.getEnvironment())
-                    .configuration(configurationKey.getConfiguration())
+                    .application(configurationKey.application())
+                    .environment(configurationKey.environment())
+                    .configuration(configurationKey.configuration())
                     .clientId(this.clientId)
                     .clientConfigurationVersion(version)
                     .build());
