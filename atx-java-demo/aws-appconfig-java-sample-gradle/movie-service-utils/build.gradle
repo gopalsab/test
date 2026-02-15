@@ -21,6 +21,6 @@ dependencies {
 
 // Task to build JAR for local installation
 jar {
-    baseName = 'movie-service-utils'
-    version = '0.1.0'
+    archiveBaseName = 'movie-service-utils'
+    archiveVersion = '0.1.0'
 }
