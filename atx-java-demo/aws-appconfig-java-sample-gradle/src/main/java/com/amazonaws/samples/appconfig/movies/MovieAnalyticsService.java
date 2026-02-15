@@ -83,28 +83,14 @@ public class MovieAnalyticsService {
      * Should be transformed to: Switch expression (Java 14+)
      */
     public String getGenreDescription(String genre) {
-        String description;
-        switch (genre) {
-            case "ACTION":
-                description = "High-energy entertainment with thrilling sequences";
-                break;
-            case "COMEDY":
-                description = "Humorous and light-hearted entertainment";
-                break;
-            case "DRAMA":
-                description = "Serious and thought-provoking storytelling";
-                break;
-            case "HORROR":
-                description = "Suspenseful and frightening entertainment";
-                break;
-            case "ROMANCE":
-                description = "Love stories and romantic relationships";
-                break;
-            default:
-                description = "General entertainment";
-                break;
-        }
-        return description;
+        return switch (genre) {
+            case "ACTION" -> "High-energy entertainment with thrilling sequences";
+            case "COMEDY" -> "Humorous and light-hearted entertainment";
+            case "DRAMA" -> "Serious and thought-provoking storytelling";
+            case "HORROR" -> "Suspenseful and frightening entertainment";
+            case "ROMANCE" -> "Love stories and romantic relationships";
+            default -> "General entertainment";
+        };
     }
     
     /**
