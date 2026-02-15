@@ -52,18 +52,13 @@ public class MovieAnalyticsService {
     }
     
     /**
-     * Legacy pattern: Anonymous class instead of lambda
-     * Should be transformed to: Lambda expression or method reference
+     * Modern pattern: Stream API with method reference for sorting
+     * Replaces: Anonymous class Comparator
      */
     public List<Movie> sortMoviesByRating(List<Movie> movies) {
-        List<Movie> sortedMovies = new ArrayList<>(movies);
-        Collections.sort(sortedMovies, new Comparator<Movie>() {
-            @Override
-            public int compare(Movie m1, Movie m2) {
-                return Double.compare(m2.getRating(), m1.getRating());
-            }
-        });
-        return sortedMovies;
+        return movies.stream()
+                .sorted(Comparator.comparingDouble(Movie::getRating).reversed())
+                .toList();
     }
     
     /**
