@@ -27,9 +27,8 @@ import software.amazon.awssdk.services.appconfig.AppConfigClient;
 import software.amazon.awssdk.services.appconfig.model.GetConfigurationResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.PostMapping;
 import jakarta.validation.Valid;
-
-import static org.springframework.web.bind.annotation.RequestMethod.POST;
 
 @RestController
 public class MoviesController {
@@ -142,7 +141,7 @@ public class MoviesController {
         }
     }
 
-    @RequestMapping(value = "/movies/{movie}/edit", method = POST)
+    @PostMapping("/movies/{movie}/edit")
     public String processUpdateMovie(@Valid Movie movie, BindingResult result, @PathVariable("movieId") int movieId) {
         if (!MovieUtils.isValidMovieName(movie.getMovieName())) {
             result.rejectValue("name", "error.name", "Invalid movie name");
