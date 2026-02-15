@@ -9,46 +9,35 @@ import java.util.*;
 public class MovieAnalyticsService {
     
     /**
-     * Legacy pattern: Traditional loops for filtering and mapping
-     * Should be transformed to: Stream API with filter and map
+     * Modern pattern: Stream API with filter and map
+     * Replaces: Traditional loops for filtering and mapping
      */
     public List<String> getHighRatedMovieTitles(List<Movie> movies) {
-        List<String> result = new ArrayList<>();
-        for (Movie movie : movies) {
-            if (movie.getRating() > 4.0) {
-                result.add(movie.getTitle().toUpperCase());
-            }
-        }
-        return result;
+        return movies.stream()
+                .filter(movie -> movie.getRating() > 4.0)
+                .map(movie -> movie.getTitle().toUpperCase())
+                .toList();
     }
     
     /**
-     * Legacy pattern: Manual counting with loops
-     * Should be transformed to: Stream count with filter
+     * Modern pattern: Stream count with filter
+     * Replaces: Manual counting with loops
      */
     public int countMoviesByGenre(List<Movie> movies, String genre) {
-        int count = 0;
-        for (Movie movie : movies) {
-            if (movie.getGenre().equals(genre)) {
-                count++;
-            }
-        }
-        return count;
+        return (int) movies.stream()
+                .filter(movie -> movie.getGenre().equals(genre))
+                .count();
     }
     
     /**
-     * Legacy pattern: StringBuffer instead of StringBuilder
-     * Should be transformed to: StringBuilder or Stream joining
+     * Modern pattern: Stream joining with Collectors
+     * Replaces: StringBuffer with loops
      */
     public String generateMovieReport(List<Movie> movies) {
-        StringBuffer report = new StringBuffer();
-        for (Movie movie : movies) {
-            report.append("Title: ").append(movie.getTitle()).append("\n");
-            report.append("Rating: ").append(movie.getRating()).append("\n");
-            report.append("Genre: ").append(movie.getGenre()).append("\n");
-            report.append("---\n");
-        }
-        return report.toString();
+        return movies.stream()
+                .map(movie -> String.format("Title: %s%nRating: %.1f%nGenre: %s%n---%n",
+                        movie.getTitle(), movie.getRating(), movie.getGenre()))
+                .collect(java.util.stream.Collectors.joining());
     }
     
     /**
@@ -89,53 +78,26 @@ public class MovieAnalyticsService {
     }
     
     /**
-     * Legacy pattern: Multiple loops for complex operations
-     * Should be transformed to: Single stream with multiple operations
+     * Modern pattern: Single stream with groupingBy and averagingDouble
+     * Replaces: Multiple loops for complex operations
      */
     public Map<String, Double> getAverageRatingByGenre(List<Movie> movies) {
-        Map<String, List<Double>> genreRatings = new HashMap<>();
-        
-        // First loop: Group ratings by genre
-        for (Movie movie : movies) {
-            String genre = movie.getGenre();
-            if (!genreRatings.containsKey(genre)) {
-                genreRatings.put(genre, new ArrayList<>());
-            }
-            genreRatings.get(genre).add(movie.getRating());
-        }
-        
-        // Second loop: Calculate averages
-        Map<String, Double> averages = new HashMap<>();
-        for (Map.Entry<String, List<Double>> entry : genreRatings.entrySet()) {
-            List<Double> ratings = entry.getValue();
-            double sum = 0.0;
-            for (Double rating : ratings) {
-                sum += rating;
-            }
-            averages.put(entry.getKey(), sum / ratings.size());
-        }
-        
-        return averages;
+        return movies.stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        Movie::getGenre,
+                        java.util.stream.Collectors.averagingDouble(Movie::getRating)
+                ));
     }
     
     /**
-     * Legacy pattern: Nested loops for finding relationships
-     * Should be transformed to: Stream operations with flatMap
+     * Modern pattern: Stream with filter, map, and distinct
+     * Replaces: Nested loops for finding relationships
      */
     public List<String> findMoviesWithSimilarRatings(List<Movie> movies, double targetRating, double tolerance) {
-        List<String> similarMovies = new ArrayList<>();
-        for (Movie movie : movies) {
-            for (Movie otherMovie : movies) {
-                if (!movie.equals(otherMovie)) {
-                    double ratingDiff = Math.abs(movie.getRating() - otherMovie.getRating());
-                    if (ratingDiff <= tolerance && Math.abs(movie.getRating() - targetRating) <= tolerance) {
-                        if (!similarMovies.contains(movie.getTitle())) {
-                            similarMovies.add(movie.getTitle());
-                        }
-                    }
-                }
-            }
-        }
-        return similarMovies;
+        return movies.stream()
+                .filter(movie -> Math.abs(movie.getRating() - targetRating) <= tolerance)
+                .map(Movie::getTitle)
+                .distinct()
+                .toList();
     }
 }
