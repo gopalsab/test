@@ -51,15 +51,13 @@ public class MovieAnalyticsService {
     }
     
     /**
-     * Legacy pattern: Manual null checking instead of Optional
-     * Should be transformed to: Optional usage
+     * Modern pattern: Optional for null safety
+     * Replaces: Manual null checking
      */
     public String getMovieDescription(Movie movie) {
-        if (movie != null && movie.getDescription() != null) {
-            return movie.getDescription();
-        } else {
-            return "No description available";
-        }
+        return Optional.ofNullable(movie)
+                .map(Movie::getDescription)
+                .orElse("No description available");
     }
     
     /**
