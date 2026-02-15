@@ -103,24 +103,24 @@ public class MovieUtilities {
      * Should be transformed to: Functional validation with streams
      */
     public List<String> validateMovieData(List<Movie> movies) {
-        List<String> errors = new ArrayList<>();
-        
-        for (Movie movie : movies) {
-            if (movie.getTitle() == null || movie.getTitle().trim().isEmpty()) {
-                errors.add("Movie title cannot be empty");
-            }
-            if (movie.getRating() < 0.0 || movie.getRating() > 10.0) {
-                errors.add("Movie rating must be between 0.0 and 10.0: " + movie.getTitle());
-            }
-            if (movie.getGenre() == null || movie.getGenre().trim().isEmpty()) {
-                errors.add("Movie genre cannot be empty: " + movie.getTitle());
-            }
-            if (movie.getYear() < 1900 || movie.getYear() > 2030) {
-                errors.add("Movie year seems invalid: " + movie.getTitle());
-            }
-        }
-        
-        return errors;
+        return movies.stream()
+                .flatMap(movie -> {
+                    List<String> movieErrors = new ArrayList<>();
+                    if (movie.getTitle() == null || movie.getTitle().trim().isEmpty()) {
+                        movieErrors.add("Movie title cannot be empty");
+                    }
+                    if (movie.getRating() < 0.0 || movie.getRating() > 10.0) {
+                        movieErrors.add("Movie rating must be between 0.0 and 10.0: " + movie.getTitle());
+                    }
+                    if (movie.getGenre() == null || movie.getGenre().trim().isEmpty()) {
+                        movieErrors.add("Movie genre cannot be empty: " + movie.getTitle());
+                    }
+                    if (movie.getYear() < 1900 || movie.getYear() > 2030) {
+                        movieErrors.add("Movie year seems invalid: " + movie.getTitle());
+                    }
+                    return movieErrors.stream();
+                })
+                .toList();
     }
     
     /**
@@ -163,14 +163,8 @@ public class MovieUtilities {
      * Should be transformed to: StringBuilder or String.join
      */
     public String createMovieList(List<Movie> movies) {
-        String result = "";
-        for (Movie movie : movies) {
-            result += movie.getTitle() + " (" + movie.getYear() + "), ";
-        }
-        // Remove trailing comma and space
-        if (result.length() > 2) {
-            result = result.substring(0, result.length() - 2);
-        }
-        return result;
+        return movies.stream()
+                .map(movie -> movie.getTitle() + " (" + movie.getYear() + ")")
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 }
