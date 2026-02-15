@@ -68,30 +68,34 @@ public class MovieUtilities {
      * Should be transformed to: Text blocks (Java 15+)
      */
     public String generateMovieHtml(Movie movie) {
-        return "<div class=\"movie\">\n" +
-               "  <div class=\"header\">\n" +
-               "    <h2>" + movie.getTitle() + "</h2>\n" +
-               "    <span class=\"rating\">★ " + movie.getRating() + "</span>\n" +
-               "  </div>\n" +
-               "  <div class=\"content\">\n" +
-               "    <p class=\"genre\">Genre: " + movie.getGenre() + "</p>\n" +
-               "    <p class=\"description\">" + movie.getDescription() + "</p>\n" +
-               "  </div>\n" +
-               "</div>";
+        return """
+               <div class="movie">
+                 <div class="header">
+                   <h2>%s</h2>
+                   <span class="rating">★ %.1f</span>
+                 </div>
+                 <div class="content">
+                   <p class="genre">Genre: %s</p>
+                   <p class="description">%s</p>
+                 </div>
+               </div>""".formatted(movie.getTitle(), movie.getRating(),
+                       movie.getGenre(), movie.getDescription());
     }
     
     /**
-     * Legacy pattern: Manual JSON-like string building
-     * Should be transformed to: Text blocks with formatting
+     * Modern pattern: Text blocks with formatting
+     * Replaces: Manual JSON-like string building
      */
     public String generateMovieJson(Movie movie) {
-        return "{\n" +
-               "  \"title\": \"" + movie.getTitle() + "\",\n" +
-               "  \"rating\": " + movie.getRating() + ",\n" +
-               "  \"genre\": \"" + movie.getGenre() + "\",\n" +
-               "  \"description\": \"" + movie.getDescription() + "\",\n" +
-               "  \"year\": " + movie.getYear() + "\n" +
-               "}";
+        return """
+               {
+                 "title": "%s",
+                 "rating": %.1f,
+                 "genre": "%s",
+                 "description": "%s",
+                 "year": %d
+               }""".formatted(movie.getTitle(), movie.getRating(),
+                       movie.getGenre(), movie.getDescription(), movie.getYear());
     }
     
     /**
