@@ -23,11 +23,8 @@ public class MovieUtilities {
      * Should be transformed to: Try-with-resources
      */
     public String readMovieDataFromFile(String filename) {
-        FileReader reader = null;
-        BufferedReader bufferedReader = null;
-        try {
-            reader = new FileReader(filename);
-            bufferedReader = new BufferedReader(reader);
+        try (FileReader reader = new FileReader(filename);
+             BufferedReader bufferedReader = new BufferedReader(reader)) {
             StringBuilder content = new StringBuilder();
             String line;
             while ((line = bufferedReader.readLine()) != null) {
@@ -36,21 +33,6 @@ public class MovieUtilities {
             return content.toString();
         } catch (IOException e) {
             throw new RuntimeException("Error reading file: " + filename, e);
-        } finally {
-            if (bufferedReader != null) {
-                try {
-                    bufferedReader.close();
-                } catch (IOException e) {
-                    System.err.println("Error closing BufferedReader: " + e.getMessage());
-                }
-            }
-            if (reader != null) {
-                try {
-                    reader.close();
-                } catch (IOException e) {
-                    System.err.println("Error closing FileReader: " + e.getMessage());
-                }
-            }
         }
     }
     
@@ -119,12 +101,8 @@ public class MovieUtilities {
      * Should be transformed to: Modern file operations
      */
     public void writeMovieDataToFile(List<Movie> movies, String filename) {
-        FileWriter writer = null;
-        PrintWriter printWriter = null;
-        
-        try {
-            writer = new FileWriter(filename);
-            printWriter = new PrintWriter(writer);
+        try (FileWriter writer = new FileWriter(filename);
+             PrintWriter printWriter = new PrintWriter(writer)) {
             
             for (Movie movie : movies) {
                 printWriter.println(movie.getTitle() + "," + 
@@ -135,17 +113,6 @@ public class MovieUtilities {
             
         } catch (IOException e) {
             throw new RuntimeException("Error writing to file: " + filename, e);
-        } finally {
-            if (printWriter != null) {
-                printWriter.close();
-            }
-            if (writer != null) {
-                try {
-                    writer.close();
-                } catch (IOException e) {
-                    System.err.println("Error closing FileWriter: " + e.getMessage());
-                }
-            }
         }
     }
     
