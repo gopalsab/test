@@ -228,7 +228,7 @@ public class MoviesController {
     @GetMapping("/movies/analytics/high-rated")
     public String getHighRatedMovies() {
         logger.info("Getting high-rated movies using legacy patterns");
-        List<Movie> movieList = Arrays.asList(PAIDMOVIES);
+        List<Movie> movieList = List.of(PAIDMOVIES);
         
         // Use legacy analytics service (contains transformation targets)
         List<String> highRatedTitles = analyticsService.getHighRatedMovieTitles(movieList);
@@ -254,7 +254,7 @@ public class MoviesController {
     @GetMapping("/movies/analytics/genre/{genre}")
     public String getMoviesByGenre(@PathVariable String genre) {
         logger.info("Analyzing movies by genre: " + genre);
-        List<Movie> movieList = Arrays.asList(PAIDMOVIES);
+        List<Movie> movieList = List.of(PAIDMOVIES);
         
         // Use legacy analytics methods
         int count = analyticsService.countMoviesByGenre(movieList, genre.toUpperCase());
@@ -282,7 +282,7 @@ public class MoviesController {
     @GetMapping("/movies/export/html")
     public String exportMoviesAsHtml() {
         logger.info("Exporting movies as HTML using legacy patterns");
-        List<Movie> movieList = Arrays.asList(PAIDMOVIES);
+        List<Movie> movieList = List.of(PAIDMOVIES);
         
         StringBuilder result = new StringBuilder();
         result.append("<h2>Movie Export (Legacy Implementation)</h2>");
@@ -312,7 +312,7 @@ public class MoviesController {
     @GetMapping("/movies/analytics/summary")
     public String getMoviesSummary() {
         logger.info("Generating movies summary using legacy patterns");
-        List<Movie> movieList = Arrays.asList(PAIDMOVIES);
+        List<Movie> movieList = List.of(PAIDMOVIES);
         
         // Use multiple legacy methods
         Map<String, Double> averagesByGenre = analyticsService.getAverageRatingByGenre(movieList);
