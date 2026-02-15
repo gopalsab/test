@@ -43,11 +43,15 @@ dependencies {
     implementation 'org.apache.logging.log4j:log4j-core:2.21.0'
     
     // Validation
-    implementation 'javax.validation:validation-api:2.0.1.Final'
+    implementation 'jakarta.validation:jakarta.validation-api:3.0.2'
     
     // Test dependencies
-    testImplementation 'junit:junit:4.13.1'
-    testImplementation 'org.mockito:mockito-all:1.10.19'
+    // JUnit 5 and Mockito are included in spring-boot-starter-test
+}
+
+// Configure test task to use JUnit Platform
+test {
+    useJUnitPlatform()
 }
 
 // Task to copy dependencies for Q Code Transformation
